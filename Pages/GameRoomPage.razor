@@ -1,0 +1,10 @@
+@page "/play/lobby/{Id:guid}"
+@using SageStack.Components
+<PageTitle>Game Lobby | SageStack</PageTitle>
+<section class="workspace">
+    <h1>Game Lobby</h1>
+    <AccountWorkspace Purpose="enter the lobby"><SharedLobby @key="Id" Id="Id" /></AccountWorkspace>
+</section>
+@code {
+    [Parameter] public Guid Id { get; set; }
+}

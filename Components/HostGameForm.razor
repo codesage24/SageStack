@@ -1,0 +1,94 @@
+@inject SageStackApi Api
+@inject SageNetSession Session
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<form class="host-form" @onsubmit="Create" @onsubmit:preventDefault>
+    <fieldset class="workspace-editor settings" disabled="@(!ready || submitting)">
+        <legend>Game settings</legend>
+        <label>Game name<input required maxlength="100" @bind="name" /></label>
+        <label>Game type
+            <select @bind="format" @bind:after="FormatChanged">
+                <option>Standard</option>
+                <option>Commander</option>
+                <option>Brawl</option>
+                <option>Free</option>
+            </select>
+        </label>
+        <label>Table notes (optional)<textarea rows="3" maxlength="500" @bind="notes" placeholder="House rules or preferences for joining players"></textarea></label>
+    </fieldset>
+    <SeatGrid Seats="seats" Players="@(new[] { new SeatedPlayer(string.Empty, Session.AccountName) })"
+              Editable="true" Busy="@(!ready || submitting)" OnChange="ChangeSeats" />
+    <div class="buttons submit">
+        <button class="primary" disabled="@(!ready || submitting)">@(submitting ? "Creating game…" : "Create game")</button>
+        <a href="play">Back to Play</a>
+    </div>
+    @if (error is not null) { <p class="workspace-error" role="alert">@error</p> }
+</form>
+
+@code {
+    private readonly Guid gameId = Guid.NewGuid();
+    private string name = "", format = "Commander", notes = "", error;
+    private int seats = 2;
+    private bool submitting, ready;
+    private string preferenceKey;
+
+    protected override async Task OnInitializedAsync()
+    {
+        name = $"{Session.AccountName}'s Game";
+        preferenceKey = $"SageStack.Host/{Uri.EscapeDataString(Session.AccountId ?? Session.Account)}/";
+        try
+        {
+            var savedFormat = await JS.InvokeAsync<string>("localStorage.getItem", preferenceKey + "format");
+            if (savedFormat is "Commander" or "Standard" or "Brawl" or "Free") format = savedFormat;
+            notes = await JS.InvokeAsync<string>("localStorage.getItem", preferenceKey + "notes") ?? "";
+        }
+        catch (JSException) { /* Hosting also works when browser storage is unavailable. */ }
+        ApplyFormat();
+        ready = true;
+    }
+
+    private async Task Remember(string setting, string value)
+    {
+        try { await JS.InvokeVoidAsync("localStorage.setItem", preferenceKey + setting, value); }
+        catch (JSException) { /* Preferences are optional. */ }
+    }
+
+    private void ChangeSeats(SeatChange change) => seats += change.Number > seats ? 1 : -1;
+    private async Task FormatChanged()
+    {
+        ApplyFormat();
+        await Remember("format", format);
+    }
+
+    private void ApplyFormat()
+    {
+        if (format == "Commander" && seats < 4) seats = 4;
+    }
+
+    private async Task Create()
+    {
+        if (submitting) return;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            error = "Enter a game name.";
+            return;
+        }
+        submitting = true;
+        error = null;
+        try
+        {
+            await Api.CreateGame(new(gameId, name.Trim(), seats, format, notes.Trim()));
+            await Remember("notes", notes.Trim());
+            Navigation.NavigateTo($"play/lobby/{gameId}");
+        }
+        catch (HttpRequestException ex)
+        {
+            error = ex.StatusCode == System.Net.HttpStatusCode.Unauthorized
+                ? "Sign in again to create a game."
+                : "Could not create your game on SageNet. Please try again.";
+        }
+        catch (OperationCanceledException) { error = "The request timed out. Try creating the game again."; }
+        finally { submitting = false; }
+    }
+}

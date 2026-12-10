@@ -1,0 +1,71 @@
+<section aria-label="Player seats">
+    <h2>Player seats</h2>
+    <ol class="seat-grid">
+        @for (long index = first; index <= Math.Min((long)Seats, first + PageSize - 1); index++)
+        {
+            int number = (int)index;
+            var player = number <= Players.Length ? Players[number - 1] : null;
+            <li class="@(number == 1 ? "owner" : "")">
+                <small>Seat @number</small>
+                <strong>@(player?.Name ?? "Open seat")</strong>
+                @if (number == 1) { <span>Lobby owner</span> }
+                else if (Editable)
+                {
+                    <button class="remove" type="button" disabled="@Busy" aria-label="@($"Remove seat {number}")"
+                            @onclick="() => Remove(number, player)">×</button>
+                }
+            </li>
+        }
+        @if (Editable && Seats < int.MaxValue)
+        {
+            <li class="placeholder"><button type="button" disabled="@Busy" @onclick="Add"><b aria-hidden="true">+</b>Add seat</button></li>
+        }
+    </ol>
+    @if (Seats > PageSize)
+    {
+        <div class="buttons"><button type="button" disabled="@(first == 1)" @onclick="() => first -= PageSize">Previous seats</button>
+            <button type="button" disabled="@(first + PageSize > Seats)" @onclick="() => first += PageSize">Next seats</button></div>
+    }
+    @if (pending is not null)
+    {
+        <div class="confirm" role="group" aria-label="Confirm player removal">
+            <strong>Remove @pendingName and their seat from the lobby?</strong>
+            <button type="button" disabled="@Busy" @onclick="Confirm">Remove player</button>
+            <button type="button" disabled="@Busy" @onclick="() => pending = null">Cancel</button>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public int Seats { get; set; }
+    [Parameter] public SeatedPlayer[] Players { get; set; } = [];
+    [Parameter] public bool Editable { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<SeatChange> OnChange { get; set; }
+    private const int PageSize = 24;
+    private long first = 1;
+    private SeatChange pending;
+    private string pendingName;
+
+    protected override void OnParametersSet()
+    {
+        if (first > Seats) first = Math.Max(1, first - PageSize);
+        if (pending is not null && (!Editable || Seats != pending.Seats ||
+            Players.ElementAtOrDefault(pending.Number - 1)?.Id != pending.Occupant)) pending = null;
+    }
+    private Task Add() => OnChange.InvokeAsync(new SeatChange(Seats, Seats + 1, null));
+    private Task Remove(int number, SeatedPlayer player)
+    {
+        var change = new SeatChange(Seats, number, player?.Id);
+        if (player is null) return OnChange.InvokeAsync(change);
+        pending = change;
+        pendingName = player.Name;
+        return Task.CompletedTask;
+    }
+    private async Task Confirm()
+    {
+        var change = pending;
+        pending = null;
+        await OnChange.InvokeAsync(change);
+    }
+}

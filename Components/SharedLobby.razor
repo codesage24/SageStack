@@ -1,0 +1,121 @@
+@implements IDisposable
+@inject SageStackApi Api
+@inject NavigationManager Navigation
+
+<NavigationLock OnBeforeInternalNavigation="LeavingPage" />
+@if (room is not null)
+{
+    <h2>@room.Name</h2>
+    <p>@room.Format · @(room.Started ? "Started" : "Waiting for players")</p>
+    <SeatGrid Seats="room.Seats" Players="room.Players" Editable="@(room.Host && !room.Started)"
+              Busy="busy" OnChange="ChangeSeat" />
+    <div class="buttons">
+        @if (room.Host && !room.Started)
+        {
+            <button class="primary" disabled="@(busy || room.Players.Length < 2)" @onclick="Start">Start game</button>
+        }
+        <button disabled="@busy" @onclick="Leave">@(room.Host ? "Close lobby and leave" : "Leave lobby")</button>
+    </div>
+}
+else if (error is null) { <p role="status">Loading lobby…</p> }
+@if (error is not null) { <p class="workspace-error" role="alert">@error</p> }
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private GameRoom room;
+    private string error;
+    private bool busy, left, disposed;
+    private readonly SemaphoreSlim updates = new(1);
+    private bool connectionError;
+    private readonly PeriodicTimer timer = new(TimeSpan.FromSeconds(3));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Update();
+        if (!disposed && !left) _ = Poll();
+    }
+
+    private async Task Poll()
+    {
+        while (await timer.WaitForNextTickAsync())
+        {
+            if (disposed || left) return;
+            await InvokeAsync(async () => { await Update(); if (!disposed) StateHasChanged(); });
+        }
+    }
+
+    private Task ChangeSeat(SeatChange change) => Update(() => Api.ChangeSeat(Id, change));
+    private Task Start() => Update(() => Api.Start(Id));
+    private async Task Update(Func<Task> action = null)
+    {
+        if (action is null && updates.CurrentCount == 0) return;
+        await updates.WaitAsync();
+        if (left || disposed)
+        {
+            updates.Release();
+            return;
+        }
+        busy = action is not null;
+        try
+        {
+            if (action is not null) await action();
+            room = await Api.Room(Id);
+            if (action is not null || connectionError) error = null;
+            connectionError = false;
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            if (!disposed) ReturnToPlay();
+        }
+        catch (HttpRequestException ex)
+        {
+            connectionError = ex.StatusCode != System.Net.HttpStatusCode.Conflict;
+            error = ex.StatusCode == System.Net.HttpStatusCode.Conflict
+                ? "The seats changed. Check the current seating and try again."
+                : "Could not reach the lobby. Reconnecting…";
+        }
+        catch (OperationCanceledException) { connectionError = true; error = "The lobby request timed out."; }
+        finally { busy = false; updates.Release(); }
+    }
+
+    private async Task<bool> ExitRoom()
+    {
+        try
+        {
+            await Api.Leave(Id);
+            left = true;
+            return true;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            error = "Could not leave the lobby. Please try again.";
+            return false;
+        }
+    }
+
+    private async Task LeavingPage(LocationChangingContext context)
+    {
+        if (!left && !disposed && !await ExitRoom())
+        {
+            context.PreventNavigation();
+            StateHasChanged();
+        }
+    }
+
+    private async Task Leave()
+    {
+        if (await ExitRoom()) ReturnToPlay();
+    }
+
+    private void ReturnToPlay()
+    {
+        left = true;
+        Navigation.NavigateTo("play", replace: true);
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        timer.Dispose();
+    }
+}

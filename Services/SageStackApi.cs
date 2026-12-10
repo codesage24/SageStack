@@ -1,16 +1,22 @@
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace SageStack.Services;
 
-public record LobbyGame(Guid Id, string Name, int Seats, int Occupied, bool Joined, bool Host, bool Started);
-public record NewGame(Guid Id, string Name, int Seats);
+public record LobbyGame(Guid Id, string Name, int Seats, int Occupied, bool Joined, bool Host, bool Started, string Format = "Free", string Notes = "");
+
+public record NewGame(Guid Id, string Name, int Seats, string Format, string Notes);
+
+public record SeatedPlayer(string Id, string Name);
+public record GameRoom(string Name, int Seats, string Format, bool Started, bool Host, SeatedPlayer[] Players);
+public record SeatChange(int Seats, int Number, string Occupant);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(LobbyGame[]))]
 [JsonSerializable(typeof(NewGame))]
+[JsonSerializable(typeof(GameRoom))]
+[JsonSerializable(typeof(SeatChange))]
 [JsonSerializable(typeof(PlayerDeck))]
 internal partial class TableJson : JsonSerializerContext { }
 
@@ -20,20 +26,26 @@ public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNet
     {
         var token = session.AccessToken ?? throw new HttpRequestException("Sign in to continue.", null, System.Net.HttpStatusCode.Unauthorized);
         var root = new Uri(config["SageNet:BaseUrl"], UriKind.Absolute);
+
         if (root.Scheme != "https" && !(root.IsLoopback && root.Scheme == "http"))
+        {
             throw new HttpRequestException("Invalid SageNet address.");
+        }
+
         using var request = new HttpRequestMessage(method, new Uri(root, "api/sagestack/" + path)) { Content = content };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         var response = await http.SendAsync(request);
         if (response.IsSuccessStatusCode) return response;
         var status = response.StatusCode;
         response.Dispose();
+
         throw new HttpRequestException($"SageNet returned HTTP {(int)status}.", null, status);
     }
 
     public async Task<LobbyGame[]> Games()
     {
         using var response = await Send(HttpMethod.Get, "games");
+
         return await response.Content.ReadFromJsonAsync(TableJson.Default.LobbyGameArray) ?? [];
     }
 
@@ -42,7 +54,30 @@ public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNet
         using var response = await Send(HttpMethod.Post, "games", JsonContent.Create(game, TableJson.Default.NewGame));
     }
 
-    public async Task Join(Guid id) { using var response = await Send(HttpMethod.Post, $"games/{id}/join"); }
-    public async Task Start(Guid id) { using var response = await Send(HttpMethod.Post, $"games/{id}/start"); }
+    public async Task<GameRoom> Room(Guid id)
+    {
+        using var response = await Send(HttpMethod.Post, $"games/{id}/room");
+        return await response.Content.ReadFromJsonAsync(TableJson.Default.GameRoom)
+            ?? throw new JsonException("Missing lobby state.");
+    }
 
+    public async Task ChangeSeat(Guid id, SeatChange change)
+    {
+        using var response = await Send(HttpMethod.Post, $"games/{id}/seats", JsonContent.Create(change, TableJson.Default.SeatChange));
+    }
+
+    public async Task Leave(Guid id)
+    {
+        using var response = await Send(HttpMethod.Post, $"games/{id}/leave");
+    }
+
+    public async Task Join(Guid id)
+    { 
+        using var response = await Send(HttpMethod.Post, $"games/{id}/join"); 
+    }
+
+    public async Task Start(Guid id) 
+    { 
+        using var response = await Send(HttpMethod.Post, $"games/{id}/start");
+    }
 }
