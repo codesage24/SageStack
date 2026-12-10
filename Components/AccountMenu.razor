@@ -1,0 +1,112 @@
+@implements IDisposable
+
+@inject SageNetSession Session
+
+<div class="account" @onkeydown="OnKeyDown">
+    <button class="trigger" type="button" @onclick="Toggle" disabled="@(!ready || busy)"
+            aria-expanded="@(open ? "true" : "false")" aria-controls="account-menu" @ref="trigger">
+        @(Session.AccessToken is null ? "Sign in" : "Account")
+    </button>
+
+    <section id="account-menu" class="panel" hidden="@(!open)" aria-label="SageNet account">
+        @if (Session.AccessToken is null)
+        {
+            <h2>Sign In</h2>
+            <form @onsubmit="SignIn" @onsubmit:preventDefault>
+                <label for="sage-login">Email or username</label>
+                <input id="sage-login" autocomplete="username" required @bind="identifier" />
+                <label for="sage-password">Password</label>
+                <input id="sage-password" type="password" autocomplete="current-password" required @bind="password" />
+                <button disabled="@busy">@(busy ? "Signing in…" : "Sign in")</button>
+            </form>
+        }
+        else
+        {
+            <h2>Account</h2>
+            <p>@Session.Account</p>
+            <button type="button" disabled="@busy" @onclick="SignOut">Sign out</button>
+        }
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <p class="error" role="alert">@error</p>
+        }
+    </section>
+</div>
+
+@code {
+    private bool ready, open, busy;
+    private string identifier = "", password = "", error;
+    private ElementReference trigger;
+    private Timer expiry;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { await Session.RestoreAsync(); }
+        catch (JSException) { error = "Allow tab storage to sign in."; }
+        ready = true;
+        ScheduleExpiry();
+    }
+
+    private void ScheduleExpiry()
+    {
+        expiry?.Dispose();
+        if (Session.AccessToken is null) return;
+        var remaining = Session.ExpiresUtc - DateTimeOffset.UtcNow;
+        expiry = new Timer(_ => InvokeAsync(() => { Session.NotifyChanged(); StateHasChanged(); }), null,
+            remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+    }
+
+    private void Toggle()
+    {
+        open = !open;
+        password = "";
+        error = null;
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs args)
+    {
+        if (open && !busy && args.Key == "Escape")
+        {
+            Toggle();
+            await trigger.FocusAsync();
+        }
+    }
+
+    private async Task SignIn()
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        try
+        {
+            error = await Session.SignInAsync(identifier, password);
+            if (error is null)
+            {
+                ScheduleExpiry();
+                open = false;
+            }
+        }
+        catch (HttpRequestException) { error = "Could not reach SageNet. Please try again."; }
+        catch (OperationCanceledException) { error = "SageNet took too long to respond. Please try again."; }
+        catch (System.Text.Json.JsonException) { error = "SageNet returned an unreadable response."; }
+        catch (JSException) { error = "Allow tab storage to sign in."; }
+        finally { busy = false; password = ""; }
+    }
+
+    private async Task SignOut()
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            await Session.SignOutAsync();
+            expiry?.Dispose();
+            identifier = "";
+            Toggle();
+        }
+        catch (JSException) { error = "Could not clear this session. Close the tab to sign out."; }
+        finally { busy = false; }
+    }
+
+    public void Dispose() => expiry?.Dispose();
+}

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<DefaultItemExcludes>$(DefaultItemExcludes);integrations/**</DefaultItemExcludes>
+        <ImplicitUsings>enable</ImplicitUsings>
+	</PropertyGroup>
+
+	<Target Name="CopyIndexTo404" AfterTargets="Build">
+		<Copy SourceFiles="wwwroot/index.html" DestinationFiles="wwwroot/404.html" />
+	</Target>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
+		<PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="11.0.1" PrivateAssets="all" />
+	</ItemGroup>
+
+</Project>

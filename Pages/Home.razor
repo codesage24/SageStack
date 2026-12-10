@@ -1,0 +1,47 @@
+@page "/"
+
+<PageTitle>SageStack | Virtual card tabletop</PageTitle>
+<HeadContent>
+    <meta name="description" content="Gather around a virtual table for trading card games. Explore the SageStack tabletop preview." />
+</HeadContent>
+
+<section class="hero" aria-labelledby="hero-title">
+    <div class="intro">
+        <p class="eyebrow">Virtual card tabletop</p>
+        <h1 id="hero-title">Your deck.<br /><em>Your table.</em></h1>
+        <p class="lede">A place to play trading card games with old friends and new opponents, wherever game night finds you.</p>
+        <a class="action" href="#table-preview">Explore the tabletop <span aria-hidden="true">↘</span></a>
+    </div>
+    <div class="artboard" aria-hidden="true">
+        <div class="orbit"></div>
+        <div class="card-stack">
+            <div class="card-back cyan"></div>
+            <div class="card-back violet"></div>
+            <div class="face">
+                <span class="corner top">✦</span>
+                <img src="images/sagestack_logo.png" alt="" />
+                <span class="corner bottom">✦</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section id="table-preview" aria-labelledby="preview-title">
+    <div class="preview-copy">
+        <p class="eyebrow">Practice table</p>
+        <h2 id="preview-title">Take a seat.</h2>
+        <p>Try a tabletop gesture. Select the sample card to tap it, then select it again to untap.</p>
+    </div>
+    <div class="playmat">
+        <span class="zone">Battlefield</span>
+        <button type="button" class="sample @(tapped ? "tapped" : "")" aria-label="Tap sample card" aria-pressed="@tapped" @onclick="ToggleCard">
+            <span aria-hidden="true">✦</span>
+        </button>
+        <span class="status" role="status">@(tapped ? "Tapped" : "Untapped")</span>
+    </div>
+</section>
+
+@code {
+    private bool tapped;
+    private void ToggleCard() => tapped = !tapped;
+}

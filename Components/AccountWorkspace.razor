@@ -1,0 +1,19 @@
+@inject SageNetSession Session
+@implements IDisposable
+
+@if (Session.AccessToken is null)
+{
+    <p class="workspace-note">Sign in with SageNet to @Purpose.</p>
+}
+else
+{
+    <div @key="Session.AccessToken">@ChildContent</div>
+}
+
+@code {
+    [Parameter] public string Purpose { get; set; }
+    [Parameter] public RenderFragment ChildContent { get; set; }
+    protected override void OnInitialized() => Session.Changed += Refresh;
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+    public void Dispose() => Session.Changed -= Refresh;
+}

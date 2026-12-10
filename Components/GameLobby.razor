@@ -1,0 +1,64 @@
+@inherits WorkspacePanel
+
+<div class="workspace-bar">
+    <label>Search open games
+        <input type="search" placeholder="Game name" @bind="search" @bind:event="oninput" />
+    </label>
+    <button disabled="@Busy" @onclick="() => Run()">Refresh</button>
+    <button class="primary" disabled="@Busy" @onclick="() => creating = true">New game</button>
+</div>
+@if (creating)
+{
+    <form class="workspace-editor" @onsubmit="Create" @onsubmit:preventDefault>
+        <label>Game name<input required maxlength="100" @bind="name" /></label>
+        <label>Player seats<input type="number" min="2" required @bind="seats" /></label>
+        <div class="buttons"><button disabled="@Busy" class="primary">Create game</button>
+            <button type="button" disabled="@Busy" @onclick="() => creating = false">Cancel</button></div>
+    </form>
+}
+@if (Error is not null) { <p class="workspace-error" role="alert">@Error</p> }
+@if (Busy) { <p role="status">Updating lobby…</p> }
+@if (Loaded)
+{
+    @if (games.Any(g => g.Joined))
+    {
+        <h2>Your games</h2>
+        @foreach (var game in games.Where(g => g.Joined))
+        {
+            <div class="workspace-row" @key="game.Id">
+                <div><strong>@game.Name</strong><small>@game.Occupied / @game.Seats seats · @(game.Started ? "Started" : "Waiting")</small></div>
+                @if (game.Host && !game.Started)
+                {
+                    <button disabled="@(Busy || game.Occupied < 2)" @onclick="() => Run(() => Api.Start(game.Id))">Start game</button>
+                }
+            </div>
+        }
+    }
+    <h2>Open games</h2>
+    @foreach (var game in OpenGames)
+    {
+        <div class="workspace-row" @key="game.Id">
+            <div><strong>@game.Name</strong><small>@game.Occupied / @game.Seats seats</small></div>
+            <button disabled="@Busy" @onclick="() => Run(() => Api.Join(game.Id))">Join game</button>
+        </div>
+    }
+    @if (!OpenGames.Any()) { <p class="workspace-note">@(string.IsNullOrWhiteSpace(search) ? "No open games. Host one to get started." : "No open games match your search.")</p> }
+}
+
+@code {
+    private LobbyGame[] games = [];
+    private string search = "", name = "";
+    private int seats = 4;
+    private Guid newId = Guid.NewGuid();
+    private bool creating;
+    private IEnumerable<LobbyGame> OpenGames => games.Where(g => !g.Joined && !g.Started && g.Occupied < g.Seats &&
+        g.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase));
+    protected override async Task Load() => games = await Api.Games();
+    private Task Create() => Run(async () =>
+    {
+        await Api.CreateGame(new(newId, name, seats));
+        creating = false;
+        name = "";
+        newId = Guid.NewGuid();
+    });
+}
