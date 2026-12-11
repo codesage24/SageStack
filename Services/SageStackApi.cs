@@ -5,18 +5,22 @@ using System.Text.Json.Serialization;
 
 namespace SageStack.Services;
 
-public record LobbyGame(Guid Id, string Name, int Seats, int Occupied, bool Joined, bool Host, bool Started, string Format = "Free", string Notes = "");
+public record LobbyGame(Guid Id, string Name, int Seats, int Occupied, bool Joined, bool Host, bool Started, string Format = "Free", string Notes = "", bool IsPublic = false);
 
-public record NewGame(Guid Id, string Name, int Seats, string Format, string Notes);
+public record NewGame(Guid Id, string Name, int Seats, string Format, string Notes, bool IsPublic);
 
-public record SeatedPlayer(string Id, string Name);
-public record GameRoom(string Name, int Seats, string Format, bool Started, bool Host, SeatedPlayer[] Players);
+public record SeatedPlayer(string Id, string Name, Guid? DeckId = null, string DeckName = "", bool Ready = false);
+public record GameRoom(string Name, int Seats, string Format, bool Started, bool Host, SeatedPlayer[] Players, string Notes, bool IsPublic, int FormatVersion);
+public record LobbySettings(string Name, string Format, string Notes, bool IsPublic);
+public record PlayerPreparation(string Format, int FormatVersion, Guid? DeckId, string DeckName, bool Ready);
 public record SeatChange(int Seats, int Number, string Occupant);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(LobbyGame[]))]
 [JsonSerializable(typeof(NewGame))]
 [JsonSerializable(typeof(GameRoom))]
+[JsonSerializable(typeof(LobbySettings))]
+[JsonSerializable(typeof(PlayerPreparation))]
 [JsonSerializable(typeof(SeatChange))]
 [JsonSerializable(typeof(PlayerDeck))]
 internal partial class TableJson : JsonSerializerContext { }
@@ -60,7 +64,7 @@ public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNet
 
     public async Task CreateGame(NewGame game)
     {
-        using var response = await Send(HttpMethod.Post, "games", JsonContent.Create(game, TableJson.Default.NewGame));
+        using var response = await Send(HttpMethod.Post, "games/host", JsonContent.Create(game, TableJson.Default.NewGame));
     }
 
     public async Task<GameRoom> Room(Guid id)
@@ -85,6 +89,15 @@ public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNet
         using var response = await Send(HttpMethod.Post, $"games/{id}/join"); 
     }
 
+    public async Task Configure(Guid id, LobbySettings settings)
+    {
+        using var response = await Send(HttpMethod.Post, $"games/{id}/settings", JsonContent.Create(settings, TableJson.Default.LobbySettings));
+    }
+
+    public async Task Prepare(Guid id, PlayerPreparation preparation)
+    {
+        using var response = await Send(HttpMethod.Post, $"games/{id}/preparation", JsonContent.Create(preparation, TableJson.Default.PlayerPreparation));
+    }
     public async Task Start(Guid id) 
     { 
         using var response = await Send(HttpMethod.Post, $"games/{id}/start");

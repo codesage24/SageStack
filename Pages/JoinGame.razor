@@ -1,9 +1,12 @@
 @page "/play/join/{GameId:guid}"
+
 @using SageStack.Components
+
 @inject SageStackApi Api
 @inject NavigationManager Navigation
 
 <PageTitle>Join game | SageStack</PageTitle>
+
 <section class="workspace">
     <h1>Game invitation</h1>
 
@@ -12,7 +15,11 @@
             <button class="primary" disabled="@joining" @onclick="Join">@(joining ? "Joining…" : "Join game")</button>
             <a href="play">Back to Play</a>
         </div>
-        @if (error is not null) { <p class="workspace-error" role="alert">@error</p> }
+
+        @if (error is not null) 
+        { 
+            <p class="workspace-error" role="alert">@error</p> 
+        }
     </AccountWorkspace>
 </section>
 
@@ -25,10 +32,15 @@
 
     private async Task Join()
     {
-        if (joining) return;
+        if (joining)
+        {
+            return;
+        }
+
         joining = true;
         error = null;
         var id = GameId;
+
         try
         {
             try { await Api.Join(id); }
@@ -37,7 +49,11 @@
                 // A player who already has a seat can reopen the same invitation.
                 await Api.Room(id);
             }
-            if (GameId == id) Navigation.NavigateTo($"play/lobby/{id:D}", replace: true);
+
+            if (GameId == id) 
+            {
+                Navigation.NavigateTo($"play/lobby/{id:D}", replace: true); 
+            }
         }
         catch (HttpRequestException ex)
         {

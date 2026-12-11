@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace SageStack.Services;
 
-public record PlayerDeck(Guid Id, string Name, string Cards, int Revision);
+public record PlayerDeck(Guid Id, string Name, string Cards, int Revision, string Format = "Free");
 
 public sealed class LocalDeckStore(IJSRuntime js, SageNetSession session)
 {

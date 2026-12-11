@@ -1,0 +1,25 @@
+    <fieldset class="workspace-editor settings" disabled="@Busy">
+        <legend>Game settings</legend>
+        <label>Game name<input required maxlength="100" value="@Room.Name" @onchange="e => Save(Settings with { Name = e.Value?.ToString() })" /></label>
+        <label>Game type
+            <select value="@Room.Format" @onchange="e => Save(Settings with { Format = e.Value?.ToString() })">
+                <option>Standard</option>
+                <option>Commander</option>
+                <option>Brawl</option>
+                <option>Free</option>
+            </select>
+        </label>
+        <div class="visibility">
+            <label><input type="checkbox" role="switch" checked="@Room.IsPublic" @onchange="e => Save(Settings with { IsPublic = (bool)e.Value })" aria-describedby="visibility-hint" /> Public game</label>
+            <small id="visibility-hint">@(Room.IsPublic ? "Listed on Play while seats are open." : "Private. Share the invite link to let players join.")</small>
+        </div>
+        <label>Table notes (optional)<textarea rows="3" maxlength="500" @bind:get="Room.Notes" @bind:set="value => Save(Settings with { Notes = value })" placeholder="House rules or preferences for joining players"></textarea></label>
+    </fieldset>
+
+@code {
+    [Parameter, EditorRequired] public GameRoom Room { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<LobbySettings> OnSave { get; set; }
+    private LobbySettings Settings => new(Room.Name, Room.Format, Room.Notes, Room.IsPublic);
+    private Task Save(LobbySettings value) => OnSave.InvokeAsync(value);
+}

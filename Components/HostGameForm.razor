@@ -1,98 +1,59 @@
+@implements IDisposable
 @inject SageStackApi Api
 @inject SageNetSession Session
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 
-<form class="host-form" @onsubmit="Create" @onsubmit:preventDefault>
-    <fieldset class="workspace-editor settings" disabled="@(!ready || submitting)">
-        <legend>Game settings</legend>
-        <label>Game name<input required maxlength="100" @bind="name" /></label>
-        <label>Game type
-            <select @bind="format" @bind:after="FormatChanged">
-                <option>Standard</option>
-                <option>Commander</option>
-                <option>Brawl</option>
-                <option>Free</option>
-            </select>
-        </label>
-        <label>Table notes (optional)<textarea rows="3" maxlength="500" @bind="notes" placeholder="House rules or preferences for joining players"></textarea></label>
-    </fieldset>
-    <div>
-        <LobbyInvite GameId="gameId" />
-        <small>Players can join through this link once you create the game.</small>
-    </div>
-    <SeatGrid Seats="seats" Players="@(new[] { new SeatedPlayer(string.Empty, Session.AccountName) })"
-              Editable="true" Busy="@(!ready || submitting)" OnChange="ChangeSeats" />
-    <div class="buttons submit">
-        <button class="primary" disabled="@(!ready || submitting)">@(submitting ? "Creating game…" : "Create game")</button>
-        <a href="play">Back to Play</a>
-    </div>
-    @if (error is not null) { <p class="workspace-error" role="alert">@error</p> }
-</form>
+@if (error is null) { <p role="status">Opening your lobby…</p> }
+else
+{
+    <p role="alert">@error</p>
+    <button @onclick="Open">Try again</button>
+}
 
 @code {
-    private readonly Guid gameId = Guid.NewGuid();
-    private string name = "", format = "Commander", notes = "", error;
-    private int seats = 2;
-    private bool submitting, ready;
-    private string preferenceKey;
+    private readonly Guid id = Guid.NewGuid();
+    private bool disposed, opening;
+    private string error;
 
-    protected override async Task OnInitializedAsync()
-    {
-        name = $"{Session.AccountName}'s Game";
-        preferenceKey = $"SageStack.Host/{Uri.EscapeDataString(Session.AccountId ?? Session.Account)}/";
-        try
-        {
-            var savedFormat = await JS.InvokeAsync<string>("localStorage.getItem", preferenceKey + "format");
-            if (savedFormat is "Commander" or "Standard" or "Brawl" or "Free") format = savedFormat;
-            notes = await JS.InvokeAsync<string>("localStorage.getItem", preferenceKey + "notes") ?? "";
-        }
-        catch (JSException) { /* Hosting also works when browser storage is unavailable. */ }
-        ApplyFormat();
-        ready = true;
-    }
+    protected override Task OnInitializedAsync() => Open();
 
-    private async Task Remember(string setting, string value)
+    private async Task Open()
     {
-        try { await JS.InvokeVoidAsync("localStorage.setItem", preferenceKey + setting, value); }
-        catch (JSException) { /* Preferences are optional. */ }
-    }
-
-    private void ChangeSeats(SeatChange change) => seats += change.Number > seats ? 1 : -1;
-    private async Task FormatChanged()
-    {
-        ApplyFormat();
-        await Remember("format", format);
-    }
-
-    private void ApplyFormat()
-    {
-        if (format == "Commander" && seats < 4) seats = 4;
-    }
-
-    private async Task Create()
-    {
-        if (submitting) return;
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            error = "Enter a game name.";
-            return;
-        }
-        submitting = true;
+        if (opening) return;
+        opening = true;
         error = null;
         try
         {
-            await Api.CreateGame(new(gameId, name.Trim(), seats, format, notes.Trim()));
-            await Remember("notes", notes.Trim());
-            Navigation.NavigateTo($"play/lobby/{gameId}");
+            var key = $"SageStack.Host/{Uri.EscapeDataString(Session.AccountId ?? Session.Account)}/";
+            string format = "Commander", notes = "";
+            try
+            {
+                var saved = await JS.InvokeAsync<string>("localStorage.getItem", key + "format");
+                if (saved is "Standard" or "Commander" or "Brawl" or "Free") format = saved;
+                notes = await JS.InvokeAsync<string>("localStorage.getItem", key + "notes") ?? "";
+            }
+            catch (JSException) { /* Browser storage is optional. */ }
+            if (disposed) return;
+            await Api.CreateGame(new(id, $"{Session.AccountName}'s Game", format == "Commander" ? 4 : 2, format, notes, false));
+            if (!disposed) Navigation.NavigateTo($"play/lobby/{id}", replace: true);
         }
         catch (HttpRequestException ex)
         {
-            error = ex.StatusCode == System.Net.HttpStatusCode.Unauthorized
-                ? "Sign in again to create a game."
-                : "Could not create your game on SageNet. Please try again.";
+            error = ex.StatusCode switch
+            {
+                System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.MethodNotAllowed =>
+                    "This SageNet server does not expose the lobby hosting endpoint. It needs the lobby visibility and readiness updates.",
+                System.Net.HttpStatusCode.Unauthorized => "Your SageNet session has expired. Sign in again to host a game.",
+                System.Net.HttpStatusCode.Forbidden => "SageNet denied permission to host a game with this account.",
+                System.Net.HttpStatusCode.BadRequest => "SageNet rejected the game settings. Check that your saved notes are at most 500 characters and the game name is at most 100.",
+                null => "Your browser could not reach SageNet. Check the server address, connection, and allowed origins.",
+                _ => $"SageNet could not open the lobby (HTTP {(int)ex.StatusCode})."
+            };
         }
-        catch (OperationCanceledException) { error = "The request timed out. Try creating the game again."; }
-        finally { submitting = false; }
+        catch (OperationCanceledException) { error = "SageNet took too long to respond. Try again."; }
+        finally { opening = false; }
     }
+
+    public void Dispose() => disposed = true;
 }

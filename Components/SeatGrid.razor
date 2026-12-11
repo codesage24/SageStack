@@ -8,6 +8,11 @@
             <li class="@(number == 1 ? "owner" : "")">
                 <small>Seat @number</small>
                 <strong>@(player?.Name ?? "Open seat")</strong>
+                @if (player is not null)
+                {
+                    <span>@(player.DeckId.HasValue ? player.DeckName : "Deck unset")</span>
+                    <strong>@(player.Ready ? "Ready" : "Not ready")</strong>
+                }
                 @if (number == 1) { <span>Lobby owner</span> }
                 else if (Editable)
                 {

@@ -20,10 +20,6 @@
             <div class="workspace-row" @key="game.Id">
                 <div><strong>@game.Name</strong><small>@game.Format · @game.Occupied / @game.Seats seats · @(game.Started ? "Started" : "Waiting")</small>@if (!string.IsNullOrWhiteSpace(game.Notes)) { <p>@game.Notes</p> }</div>
                 <a href="@($"play/lobby/{game.Id}")">Enter lobby</a>
-                @if (game.Host && !game.Started)
-                {
-                    <button disabled="@(Busy || game.Occupied < 2)" @onclick="() => Run(() => Api.Start(game.Id))">Start game</button>
-                }
             </div>
         }
     }
@@ -41,7 +37,7 @@
 @code {
     private LobbyGame[] games = [];
     private string search = "";
-    private IEnumerable<LobbyGame> OpenGames => games.Where(g => !g.Joined && !g.Started && g.Occupied < g.Seats &&
+    private IEnumerable<LobbyGame> OpenGames => games.Where(g => g.IsPublic && !g.Joined && !g.Started && g.Occupied < g.Seats &&
         g.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase));
     private Task Join(Guid id) => Run(async () =>
     {

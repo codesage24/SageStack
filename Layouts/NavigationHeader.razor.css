@@ -35,14 +35,62 @@
         color: var(--violet);
     }
 
-.nav-actions { display: flex; align-items: center; gap: clamp(.55rem, 2vw, 1.5rem); }
-.nav-account { margin-inline-start: auto; display: flex; align-items: center; gap: .5rem; }
-
-.nav-actions ::deep .section-link { font-weight: 650; padding-block: .45rem; }
-.nav-actions ::deep .section-link.active { color: var(--violet); box-shadow: inset 0 -2px var(--violet); }
-@media (max-width: 580px) {
-    .nav-inner { flex-wrap: wrap; gap: .5rem 1rem; padding-block: .7rem; }
-    .nav-actions { order: 1; flex-basis: 100%; flex-wrap: wrap; }
+.nav-actions {
+    display: flex;
+    align-items: center;
+    gap: clamp(.75rem, 2vw, 1.5rem);
+    margin-left: 2em;
 }
-.theme-toggle { display: grid; place-items: center; width: 2.55rem; height: 2.55rem; padding: 0; font: 1.45rem/1 "Segoe UI Symbol", sans-serif; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: .45rem; cursor: pointer; }
-.theme-toggle:hover { border-color: var(--violet); }
+
+.nav-account {
+    margin-inline-start: auto;
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+}
+
+.nav-actions ::deep .section-link {
+    font-weight: 650;
+    padding-block: .45rem;
+}
+
+    .nav-actions ::deep .section-link:hover {
+        color: var(--violet);
+    }
+
+    .nav-actions ::deep .section-link.active {
+        color: var(--violet);
+        box-shadow: inset 0 -2px var(--violet);
+    }
+
+@media (max-width: 580px) {
+    .nav-inner {
+        flex-wrap: wrap;
+        gap: .5rem 1rem;
+        padding-block: .7rem;
+    }
+
+    .nav-actions {
+        order: 1;
+        flex-basis: 100%;
+        flex-wrap: wrap;
+    }
+}
+
+.theme-toggle {
+    display: grid;
+    place-items: center;
+    width: 2.55rem;
+    height: 2.55rem;
+    padding: 0;
+    font: 1.45rem/1 "Segoe UI Symbol", sans-serif;
+    color: var(--ink);
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: .45rem;
+    cursor: pointer;
+}
+
+    .theme-toggle:hover {
+        border-color: var(--violet);
+    }

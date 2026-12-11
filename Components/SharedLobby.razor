@@ -1,6 +1,9 @@
 @using Microsoft.AspNetCore.SignalR.Client
 @implements IAsyncDisposable
 @inject SageStackApi Api
+@inject LocalDeckStore DeckStore
+@inject SageNetSession Session
+@inject IJSRuntime JS
 @inject NavigationManager Navigation
 
 <NavigationLock OnBeforeInternalNavigation="LeavingPage" />
@@ -10,14 +13,33 @@
     <p>@room.Format · @(room.Started ? "Started" : "Waiting for players")</p>
     @if (room.Host && !room.Started)
     {
+        <LobbySettingsEditor Room="room" Busy="busy" OnSave="SaveSettings" />
         <LobbyInvite GameId="Id" />
     }
     <SeatGrid Seats="room.Seats" Players="room.Players" Editable="@(room.Host && !room.Started)"
               Busy="busy" OnChange="ChangeSeat" />
+    @if (!room.Started && Self is { } self)
+    {
+        <div class="workspace-bar">
+            <label>Your @room.Format deck
+                <select value="@self.DeckId" disabled="@busy" @onchange="SelectDeck">
+                    <option value="">Select a deck</option>
+                    @foreach (var deck in MatchingDecks)
+                    {
+                        <option value="@deck.Id">@deck.Name</option>
+                    }
+                </select>
+            </label>
+            <button disabled="@(busy || !MatchingDecks.Any(d => d.Id == self.DeckId))"
+                    @onclick="() => SetReady(self)">@(self.Ready ? "Unready" : "Ready")</button>
+        </div>
+        @if (deckError is not null) { <p role="alert">@deckError</p> }
+        else if (!MatchingDecks.Any()) { <p>No @room.Format decks saved in this browser.</p> }
+    }
     <div class="buttons">
-        @if (room.Host && !room.Started)
+        @if (room.Host && !room.Started && room.Players.Length >= 2 && room.Players.All(p => p.Ready && p.DeckId.HasValue))
         {
-            <button class="primary" disabled="@(busy || room.Players.Length < 2)" @onclick="Start">Start game</button>
+            <button class="primary" disabled="@busy" @onclick="Start">Start game</button>
         }
         <button disabled="@busy" @onclick="Leave">@(room.Host ? "Close lobby and leave" : "Leave lobby")</button>
     </div>
@@ -28,6 +50,10 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
 @code {
     [Parameter] public Guid Id { get; set; }
     private GameRoom room;
+    private PlayerDeck[] decks = [];
+    private string deckError;
+    private IEnumerable<PlayerDeck> MatchingDecks => decks.Where(d => (d.Format ?? "Free") == room.Format);
+    private SeatedPlayer Self => room.Players.FirstOrDefault(p => p.Id == Session.AccountId);
     private string error;
     private bool busy, left, disposed;
     private readonly SemaphoreSlim updates = new(1);
@@ -40,6 +66,9 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
     protected override async Task OnInitializedAsync()
     {
         await Update();
+        if (disposed || left) return;
+        try { decks = await DeckStore.List(); }
+        catch (Exception ex) when (ex is JSException or DeckStorageException) { deckError = "Could not load decks from this browser."; }
         if (disposed || left) return;
         connection = Api.GameConnection(Id);
         connection.On("RoomChanged", RefreshRoom);
@@ -70,11 +99,37 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
         if (!disposed) StateHasChanged();
     });
 
+    private Task SaveSettings(LobbySettings settings) => Update(async () =>
+    {
+        await Api.Configure(Id, settings);
+        var key = $"SageStack.Host/{Uri.EscapeDataString(Session.AccountId ?? Session.Account)}/";
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", key + "format", settings.Format);
+            await JS.InvokeVoidAsync("localStorage.setItem", key + "notes", settings.Notes);
+        }
+        catch (JSException) { /* Settings have already been saved to the lobby. */ }
+    });
+
+    private Task SelectDeck(ChangeEventArgs args)
+    {
+        Guid.TryParse(args.Value?.ToString(), out var id);
+        var deck = MatchingDecks.FirstOrDefault(d => d.Id == id);
+        return Prepare(deck?.Id, deck?.Name ?? "", false);
+    }
+
+    private Task SetReady(SeatedPlayer player) => Prepare(player.DeckId, player.DeckName, !player.Ready);
+
+    private Task Prepare(Guid? deck, string name, bool ready)
+    {
+        var input = new PlayerPreparation(room.Format, room.FormatVersion, deck, name, ready);
+        return Update(() => Api.Prepare(Id, input));
+    }
     private Task ChangeSeat(SeatChange change) => Update(() => Api.ChangeSeat(Id, change));
     private Task Start() => Update(() => Api.Start(Id));
     private async Task Update(Func<Task> action = null)
     {
-        if (action is null && updates.CurrentCount == 0) return;
+
         await updates.WaitAsync();
         if (left || disposed)
         {
@@ -91,13 +146,14 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
-            if (!disposed) ReturnToPlay();
+            if (!disposed && action is null) ReturnToPlay();
+            else error = "The lobby update is unavailable. Refresh and try again.";
         }
         catch (HttpRequestException ex)
         {
             connectionError = ex.StatusCode != System.Net.HttpStatusCode.Conflict;
             error = ex.StatusCode == System.Net.HttpStatusCode.Conflict
-                ? "The seats changed. Check the current seating and try again."
+                ? "The lobby changed. Check the current settings and try again."
                 : "Could not reach the lobby. Reconnecting…";
         }
         catch (OperationCanceledException) { connectionError = true; error = "The lobby request timed out."; }

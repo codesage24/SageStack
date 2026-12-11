@@ -12,6 +12,7 @@
     <form class="workspace-editor" @onsubmit="Save" @onsubmit:preventDefault>
         <h2>@(editing.Revision == 0 ? "Create deck" : "Edit deck")</h2>
         <label>Deck name<input required maxlength="100" @bind="name" /></label>
+        <label>Game type<select @bind="format"><option>Standard</option><option>Commander</option><option>Brawl</option><option>Free</option></select></label>
         <label>Card list<textarea rows="10" maxlength="50000" placeholder="1 Sol Ring" @bind="cards"></textarea></label>
         <div class="buttons">
             <button class="primary" disabled="@Busy">Save deck</button>
@@ -48,7 +49,7 @@
     private PlayerDeck[] decks = [];
     private PlayerDeck editing;
     private Guid? deleting;
-    private string name, cards;
+    private string name, cards, format;
 
     protected override async Task Load() => decks = await DeckStore.List();
     private void NewDeck() => Edit(new PlayerDeck(Guid.NewGuid(), "", "", 0));
@@ -58,10 +59,11 @@
         editing = deck;
         name = deck.Name;
         cards = deck.Cards;
+        format = deck.Format ?? "Free";
     }
     private Task Save() => Run(async () =>
     {
-        await DeckStore.Save(editing with { Name = name.Trim(), Cards = cards });
+        await DeckStore.Save(editing with { Name = name.Trim(), Cards = cards, Format = format });
         editing = null;
     });
     private Task Delete(PlayerDeck deck) => Run(async () =>
