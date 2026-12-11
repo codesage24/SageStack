@@ -6,15 +6,12 @@ using System.Text.Json.Serialization;
 namespace SageStack.Services;
 
 public record LobbyGame(Guid Id, string Name, int Seats, int Occupied, bool Joined, bool Host, bool Started, string Format = "Free", string Notes = "", bool IsPublic = false);
-
 public record NewGame(Guid Id, string Name, int Seats, string Format, string Notes, bool IsPublic);
-
 public record SeatedPlayer(string Id, string Name, Guid? DeckId = null, string DeckName = "", bool Ready = false);
 public record GameRoom(string Name, int Seats, string Format, bool Started, bool Host, SeatedPlayer[] Players, string Notes, bool IsPublic, int FormatVersion);
 public record LobbySettings(string Name, string Format, string Notes, bool IsPublic);
 public record PlayerPreparation(string Format, int FormatVersion, Guid? DeckId, string DeckName, bool Ready);
 public record SeatChange(int Seats, int Number, string Occupant);
-internal record CardImage(string FrontImage);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(LobbyGame[]))]
@@ -25,7 +22,9 @@ internal record CardImage(string FrontImage);
 [JsonSerializable(typeof(SeatChange))]
 [JsonSerializable(typeof(PlayerDeck))]
 [JsonSerializable(typeof(string[]))]
-[JsonSerializable(typeof(CardImage[]))]
+[JsonSerializable(typeof(MtgCard[]))]
+[JsonSerializable(typeof(CardSearch))]
+[JsonSerializable(typeof(CardResults))]
 internal partial class TableJson : JsonSerializerContext { }
 
 public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNetSession session)
@@ -33,38 +32,52 @@ public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNet
     private Uri ServerAddress()
     {
         var root = new Uri(config["SageNet:BaseUrl"], UriKind.Absolute);
+        
         if (root.Scheme != "https" && !(root.IsLoopback && root.Scheme == "http"))
+        {
             throw new HttpRequestException("Invalid SageNet address.");
+        }
+
         return root;
     }
 
     public HubConnection GameConnection(Guid id) =>
         new HubConnectionBuilder()
-            .WithUrl(new Uri(ServerAddress(), $"hubs/sagestack?gameId={id:D}"),
-                options => options.AccessTokenProvider = () => Task.FromResult(session.AccessToken))
+            .WithUrl(new Uri(ServerAddress(), $"hubs/sagestack?gameId={id:D}"), options => options.AccessTokenProvider = () => Task.FromResult(session.AccessToken))
             .WithAutomaticReconnect()
             .Build();
 
     public async Task<string> DeckImage(string cards, CancellationToken cancellationToken)
     {
-        // Accept plain names, quantity-prefixed lists, and Arena set/collector suffixes.
-        var names = (cards ?? "").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Where(line => !line.StartsWith('#') && !line.StartsWith("//") && !line.EndsWith(':'))
-            .Select(line => System.Text.RegularExpressions.Regex.Replace(line, @"^(?:\d+[xX]?\s+)|(?:\s+\([A-Za-z0-9]+\)\s+\S+.*)$", "").Trim())
-            .Where(name => name.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase);
-
+        var names = DeckCard.Parse(cards).Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase);
         foreach (var batch in names.Chunk(75))
         {
-            using var response = await http.PostAsJsonAsync(new Uri(ServerAddress(), "api/mtg/cards/collection"),
-                batch, TableJson.Default.StringArray, cancellationToken);
-            response.EnsureSuccessStatusCode();
-            var matches = await response.Content.ReadFromJsonAsync(TableJson.Default.CardImageArray, cancellationToken);
-            var image = matches?.FirstOrDefault(card => Uri.TryCreate(card?.FrontImage, UriKind.Absolute, out var uri)
-                && uri.Scheme == Uri.UriSchemeHttps);
-            if (image is not null) return image.FrontImage;
+            var matches = await CardCollection(batch, cancellationToken);
+            var image = matches?.FirstOrDefault(card => Uri.TryCreate(card?.FrontImage, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps);
+
+            if (image is not null)
+            {
+                return image.FrontImage;
+            }
         }
+
         return null;
+    }
+
+    public async Task<MtgCard[]> CardCollection(string[] names, CancellationToken token = default)
+    {
+        using var response = await http.PostAsJsonAsync(new Uri(ServerAddress(), "api/mtg/cards/collection"), names, TableJson.Default.StringArray, token);
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content.ReadFromJsonAsync(TableJson.Default.MtgCardArray, token) ?? [];
+    }
+
+    public async Task<MtgCard[]> SearchCards(string name)
+    {
+        using var response = await http.PostAsJsonAsync(new Uri(ServerAddress(), "api/mtg/cards/search"), new CardSearch(name), TableJson.Default.CardSearch);
+        response.EnsureSuccessStatusCode();
+
+        return (await response.Content.ReadFromJsonAsync(TableJson.Default.CardResults))?.Content ?? [];
     }
 
     private async Task<HttpResponseMessage> Send(HttpMethod method, string path, HttpContent content = null)
@@ -74,7 +87,12 @@ public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNet
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         var response = await http.SendAsync(request);
-        if (response.IsSuccessStatusCode) return response;
+
+        if (response.IsSuccessStatusCode)
+        {
+            return response;
+        }
+
         var status = response.StatusCode;
         response.Dispose();
 
@@ -84,16 +102,22 @@ public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNet
     public async Task<LobbyGame[]> Games()
     {
         using var response = await Send(HttpMethod.Get, "games");
-        if (response.StatusCode == System.Net.HttpStatusCode.NoContent) return [];
+        
+        if (response.StatusCode == System.Net.HttpStatusCode.NoContent)
+        {
+            return [];
+        }
 
         var mediaType = response.Content.Headers.ContentType?.MediaType;
+
         if (string.Equals(mediaType, "text/html", StringComparison.OrdinalIgnoreCase))
+        {
             throw new InvalidDataException("The SageNet games endpoint returned a web page. Check that the configured SageNet server is running the SageStack API.");
+        }
 
         try
         {
-            return await response.Content.ReadFromJsonAsync(TableJson.Default.LobbyGameArray)
-                ?? throw new JsonException("Missing games list.");
+            return await response.Content.ReadFromJsonAsync(TableJson.Default.LobbyGameArray) ?? throw new JsonException("Missing games list.");
         }
         catch (JsonException ex)
         {
@@ -109,8 +133,8 @@ public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNet
     public async Task<GameRoom> Room(Guid id)
     {
         using var response = await Send(HttpMethod.Post, $"games/{id}/room");
-        return await response.Content.ReadFromJsonAsync(TableJson.Default.GameRoom)
-            ?? throw new JsonException("Missing lobby state.");
+
+        return await response.Content.ReadFromJsonAsync(TableJson.Default.GameRoom) ?? throw new JsonException("Missing lobby state.");
     }
 
     public async Task ChangeSeat(Guid id, SeatChange change)

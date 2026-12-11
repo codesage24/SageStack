@@ -16,12 +16,18 @@ public abstract class WorkspacePanel : ComponentBase
     protected override Task OnInitializedAsync() => Run();
     protected async Task Run(Func<Task> change = null)
     {
-        if (Busy) return;
+        if (Busy)
+        {
+            return;
+        }
         Busy = true;
         Error = null;
         try
         {
-            if (change is not null) await change();
+            if (change is not null)
+            {
+                await change();
+            }
             await Load();
             Loaded = true;
         }

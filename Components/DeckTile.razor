@@ -19,8 +19,13 @@
 
     protected override async Task OnInitializedAsync()
     {
+        image = Deck.Entries?.FirstOrDefault(c => c.FrontImage is not null)?.FrontImage;
+        if (image is not null)
+        {
+            return;
+        }
         try { image = await Api.DeckImage(Deck.Cards, lifetime.Token); }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or DeckStorageException)
         {
             // The locally saved deck stays usable when art is unavailable.
         }

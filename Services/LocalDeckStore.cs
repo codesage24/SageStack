@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace SageStack.Services;
 
-public record PlayerDeck(Guid Id, string Name, string Cards, int Revision, string Format = "Free");
+public record PlayerDeck(Guid Id, string Name, string Cards, int Revision, string Format = "Free", DeckCard[] Entries = null);
 
 public sealed class LocalDeckStore(IJSRuntime js, SageNetSession session)
 {
@@ -25,15 +25,17 @@ public sealed class LocalDeckStore(IJSRuntime js, SageNetSession session)
         }
     }
 
-    public async Task Save(PlayerDeck deck)
+    public async Task<PlayerDeck> Save(PlayerDeck deck)
     {
         if (string.IsNullOrWhiteSpace(deck.Name))
         {
             throw new DeckStorageException("Enter a deck name.");
         }
 
-        var json = JsonSerializer.Serialize(deck with { Revision = deck.Revision + 1 }, TableJson.Default.PlayerDeck);
+        var saved = deck with { Revision = deck.Revision + 1 };
+        var json = JsonSerializer.Serialize(saved, TableJson.Default.PlayerDeck);
         await Change(deck, json);
+        return saved;
     }
 
     public Task Delete(PlayerDeck deck) => Change(deck, null);

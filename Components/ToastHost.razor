@@ -1,0 +1,49 @@
+@implements IDisposable
+@inject ToastService Toasts
+
+<div class="toast-region" aria-live="polite" aria-atomic="true">
+    @if (message is not null)
+    {
+        <div @key="sequence" class="toast @(failed ? "failed" : "")">
+            <span>@message</span>
+            <button type="button" aria-label="Dismiss notification" @onclick="Dismiss">×</button>
+        </div>
+    }
+</div>
+
+@code {
+    private string message;
+    private bool failed;
+    private long sequence;
+    private Timer timer;
+
+    protected override void OnInitialized() => Toasts.Shown += Show;
+
+    private void Show(string text, bool isFailure)
+    {
+        timer?.Dispose();
+        var current = ++sequence;
+        message = text;
+        failed = isFailure;
+        if (!failed)
+        {
+            timer = new Timer(_ => InvokeAsync(() =>
+            {
+                if (current == sequence) { Dismiss(); StateHasChanged(); }
+            }), null, TimeSpan.FromSeconds(4), Timeout.InfiniteTimeSpan);
+        }
+        StateHasChanged();
+    }
+
+    private void Dismiss()
+    {
+        timer?.Dispose();
+        message = null;
+    }
+
+    public void Dispose()
+    {
+        Toasts.Shown -= Show;
+        timer?.Dispose();
+    }
+}

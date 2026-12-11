@@ -9,10 +9,21 @@
         <a href="decks">Back to decks</a>
     </div>
     <AccountWorkspace Purpose="manage your decks">
-        <DeckEditor @key="Id" Id="Id" />
+        <DeckEditor @key="(Id ?? draftId)" Id="Id" DraftId="draftId" />
     </AccountWorkspace>
 </section>
 
 @code {
     [Parameter] public Guid? Id { get; set; }
+    private Guid draftId = Guid.NewGuid();
+    private Guid? previousId;
+
+    protected override void OnParametersSet()
+    {
+        if (Id is null && previousId.HasValue)
+        {
+            draftId = Guid.NewGuid();
+        }
+        previousId = Id;
+    }
 }

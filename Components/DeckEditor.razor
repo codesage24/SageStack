@@ -1,62 +1,408 @@
 @inherits WorkspacePanel
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 @inject LocalDeckStore DeckStore
+@inject ToastService Toasts
 @inject NavigationManager Navigation
 
 @if (Error is not null) { <p class="workspace-error" role="alert">@Error</p> }
 @if (editing is not null)
 {
-    <form class="workspace-editor" @onsubmit="Save" @onsubmit:preventDefault>
-        <label>Deck name<input required maxlength="100" @bind="name" /></label>
-        <label>Game type<select @bind="format"><option>Standard</option><option>Commander</option><option>Brawl</option><option>Free</option></select></label>
-        <label>Card list<textarea rows="10" maxlength="50000" placeholder="1 Sol Ring" @bind="cards"></textarea></label>
-        <div class="buttons">
-            <button class="primary" disabled="@Busy">Save deck</button>
-            <a href="decks">Cancel</a>
-            @if (Id.HasValue)
-            {
-                <button disabled="@Busy" type="button" @onclick="() => deleting = true">Delete deck</button>
-            }
+    <fieldset class="builder" disabled="@Busy">
+        <div class="settings">
+            <label>Deck name<input maxlength="100" @bind="name" @bind:after="SaveName" /></label>
+            <label>Game type<select value="@format" @onchange="ChangeFormat">
+                <option>Standard</option><option>Commander</option><option>Brawl</option><option>Free</option>
+            </select></label>
+            @if (Id.HasValue) { <button @onclick="() => deleting = true">Delete deck</button> }
         </div>
         @if (deleting)
         {
-            <div class="confirm">
-                <strong>Delete @editing.Name?</strong>
-                <button disabled="@Busy" type="button" @onclick="Delete">Delete deck</button>
-                <button disabled="@Busy" type="button" @onclick="() => deleting = false">Cancel</button>
+            <div class="confirm"><strong>Delete @editing.Name?</strong>
+                <button @onclick="Delete">Delete deck</button><button @onclick="() => deleting = false">Cancel</button>
             </div>
         }
-    </form>
+        <div class="tools">
+            <form @onsubmit="SubmitSearch" @onsubmit:preventDefault>
+                <label for="card-query">Card search</label>
+                <div class="search-row">
+                    <div class="combobox">
+                        <input id="card-query" type="text" role="combobox" autocomplete="off" aria-autocomplete="list"
+                               aria-controls="card-results" aria-expanded="@(results.Length > 0 ? "true" : "false")"
+                               aria-activedescendant="@(activeIndex >= 0 ? $"card-result-{activeIndex}" : null)"
+                               placeholder="Search by card name" @bind="query" @bind:event="oninput" @bind:after="ResetSearch"
+                               @onkeydown="NavigateResults" @onblur="ResetSearch" @ref="searchInput" />
+                        <div id="card-results" class="matches" role="listbox" aria-label="Matching cards" hidden="@(results.Length == 0)">
+                            @for (var i = 0; i < results.Length; i++)
+                            {
+                                var card = results[i];
+                                <div id="@($"card-result-{i}")" role="option" aria-selected="@(activeIndex == i ? "true" : "false")"
+                                     @onmousedown:preventDefault @onclick="() => Add(card)">
+                                    <strong>@card.Name</strong><small>@card.Type</small>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                    <button type="button" aria-haspopup="dialog" @onclick="OpenImport">Import</button>
+                </div>
+            </form>
+            <dialog class="import-dialog" @ref="importDialog" aria-labelledby="import-title">
+                <h2 id="import-title">Import cards</h2>
+                <label>Paste card list<textarea autofocus rows="9" maxlength="50000" placeholder="1 Sol Ring&#10;10 Forest" @bind="paste" @bind:event="oninput"></textarea></label>
+                @if (importAttempted && Error is not null) { <p class="workspace-error" role="alert">@Error</p> }
+                <div class="buttons">
+                    <button class="primary" disabled="@(Busy || string.IsNullOrWhiteSpace(paste))" @onclick="Import">Import cards</button>
+                    <button disabled="@Busy" @onclick="CloseImport">Cancel</button>
+                </div>
+            </dialog>
+        </div>
+        @if (Busy) { <p role="status">Working…</p> }
+        @if (notice is not null) { <p role="status">@notice</p> }
+        <div class="board">
+            @foreach (var category in Categories)
+            {
+                var group = cards.Where(c => c.Category == category).ToArray();
+                <section class="pile" @key="category">
+                    <h2>@category <span>@group.Sum(c => (long)c.Quantity)</span></h2>
+                    @if (group.Length == 0) { <p>Open card actions and choose “Assign commander”.</p> }
+                    @foreach (var card in group)
+                    {
+                        var expanded = selected == card;
+                        <div class="entry @(expanded ? "expanded" : "")" @key="card.Name">
+                            <button type="button" class="face" aria-label="@card.Name" aria-expanded="@expanded"
+                                    @onclick="() => selected = expanded ? null : card"
+                                    @oncontextmenu="e => OpenActions(card, e)" @oncontextmenu:preventDefault>
+                                @if (card.FrontImage is not null) { <img loading="lazy" src="@card.FrontImage" alt="" /> }
+                                else { <span class="fallback-name">@card.Name</span> }
+                            </button>
+                            <button type="button" class="count" aria-label="@($"{card.Quantity} copies of {card.Name}. Card actions")"
+                                    title="Card actions" @onclick="e => OpenActions(card, e)">@card.Quantity</button>
+                        </div>
+                    }
+                </section>
+            }
+        </div>
+        <div popover="auto" class="card-menu" @ref="actionMenu" role="group" aria-label="Card actions">
+            <button type="button" aria-haspopup="dialog" @onclick="Magnify">Magnify</button>
+            @if (actionCard is not null)
+            {
+                <a href="@actionCard.ScryfallLink" target="_blank" rel="noopener noreferrer"
+                   aria-label="@($"View {actionCard.Name} on Scryfall (opens in a new tab or window)")">Scryfall</a>
+            }
+            <hr />
+            <button @onclick="() => ApplyAction(1)">Add copy</button>
+            <button @onclick="() => ApplyAction(-1)">Remove copy</button>
+            @if (format == "Commander")
+            {
+                <hr />
+                <button @onclick="() => ApplyAction(0)">@(actionCard?.Commander == true ? "Return to type" : "Assign commander")</button>
+            }
+        </div>
+        <dialog class="card-preview" @ref="previewDialog" aria-label="@($"Card preview: {previewCard?.Name}")" @onclose="() => previewCard = null">
+            <form method="dialog"><button autofocus>Close</button></form>
+            @if (previewCard is not null)
+            {
+                @if (!string.IsNullOrWhiteSpace(previewCard.FrontImage) && !previewImageFailed)
+                {
+                    <img src="@previewCard.FrontImage" alt="@previewCard.Name" @onerror="() => previewImageFailed = true" />
+                }
+                else
+                {
+                    <p><strong>@previewCard.Name</strong><br />Card image unavailable.</p>
+                }
+            }
+        </dialog>
+    </fieldset>
 }
 else if (Busy) { <p role="status">Loading deck.</p> }
 else if (Loaded) { <p>This deck is unavailable for this account in this browser.</p> }
 
 @code {
     [Parameter] public Guid? Id { get; set; }
+    [Parameter] public Guid DraftId { get; set; }
+    private readonly SemaphoreSlim writes = new(1);
+    private bool disposed;
     private PlayerDeck editing;
-    private bool deleting;
-    private string name, format, cards;
+    private List<DeckCard> cards = [];
+    private DeckCard selected;
+    private MtgCard[] results = [];
+    private string name, format, query, paste, notice;
+    private bool importAttempted, deleting;
+    private ElementReference importDialog, actionMenu, searchInput;
+    private DeckCard actionCard;
+    private DeckCard previewCard;
+    private bool previewImageFailed;
+    private ElementReference previewDialog;
+    private Task<IJSObjectReference> module;
+    private Task<IJSObjectReference> EditorModule => module ??=
+        JS.InvokeAsync<IJSObjectReference>("import", "./Components/DeckEditor.razor.js").AsTask();
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        if (module is not null)
+        {
+            await (await module).DisposeAsync();
+        }
+    }
+
+    private async Task OpenImport()
+    {
+        importAttempted = false;
+        await (await EditorModule).InvokeVoidAsync("openDialog", importDialog);
+    }
+
+    private async Task CloseImport() => await (await EditorModule).InvokeVoidAsync("closeImport", importDialog);
+
+    private async Task Magnify()
+    {
+        previewCard = actionCard;
+        previewImageFailed = false;
+        var editor = await EditorModule;
+        await editor.InvokeVoidAsync("hideMenu", actionMenu);
+        await editor.InvokeVoidAsync("openDialog", previewDialog);
+    }
+
+    private async Task OpenActions(DeckCard card, MouseEventArgs e)
+    {
+        actionCard = card;
+        await (await EditorModule).InvokeVoidAsync("showMenu", actionMenu, e.ClientX, e.ClientY);
+    }
+
+    private async Task ApplyAction(int quantityChange)
+    {
+        await (await EditorModule).InvokeVoidAsync("hideMenu", actionMenu);
+        if (!cards.Contains(actionCard))
+        {
+            return;
+        }
+        if (quantityChange == 0)
+        {
+            MoveCommander(actionCard);
+        }
+        else
+        {
+            ChangeQuantity(actionCard, quantityChange);
+        }
+        await Autosave($"{actionCard.Name} updated.");
+    }
+    private IEnumerable<string> Categories => (format == "Commander" ? new[] { "Commander" } : Array.Empty<string>())
+        .Union(cards.Select(c => c.Category).Distinct().Order());
 
     protected override async Task Load()
     {
-        if (editing is not null) return;
-        editing = Id.HasValue
-            ? (await DeckStore.List()).FirstOrDefault(d => d.Id == Id)
-            : new PlayerDeck(Guid.NewGuid(), "", "", 0);
-        if (editing is null) return;
+        if (editing is not null)
+        {
+            return;
+        }
+        editing = Id.HasValue ? (await DeckStore.List()).FirstOrDefault(d => d.Id == Id)
+            : new PlayerDeck(DraftId, "Untitled deck", "", 0);
+        if (editing is null)
+        {
+            return;
+        }
         name = editing.Name;
         format = editing.Format ?? "Free";
-        cards = editing.Cards;
+        if (editing.Entries is not null) { cards = [.. editing.Entries]; return; }
+        try
+        {
+            foreach (var entry in DeckCard.Parse(editing.Cards)) DeckCard.Merge(cards, entry);
+        }
+        catch (DeckStorageException)
+        {
+            editing = null;
+            throw;
+        }
+        cards = await Resolve(cards);
     }
 
-    private Task Save() => Run(async () =>
+    private async Task<List<DeckCard>> Resolve(IEnumerable<DeckCard> input)
     {
-        await DeckStore.Save(editing with { Name = name.Trim(), Format = format, Cards = cards });
-        Navigation.NavigateTo("decks");
-    });
+        var resolved = new List<DeckCard>();
+        foreach (var batch in input.Chunk(75))
+        {
+            var matches = await Api.CardCollection(batch.Select(c => c.Name).ToArray());
+            foreach (var entry in batch)
+            {
+                var match = matches.FirstOrDefault(c => string.Equals(c.Name, entry.Name, StringComparison.OrdinalIgnoreCase)
+                    || c.Name.Split(" // ").Contains(entry.Name, StringComparer.OrdinalIgnoreCase));
+                DeckCard.Merge(resolved, match is null ? entry :
+                    entry with { Name = match.Name, Type = match.Type, FrontImage = match.FrontImage, ScryfallUri = match.ScryfallUri });
+            }
+        }
+        return resolved;
+    }
 
-    private Task Delete() => Run(async () =>
+    private int activeIndex = -1;
+    private int searchVersion;
+    private bool searching;
+
+    private void ResetSearch()
     {
-        await DeckStore.Delete(editing);
-        Navigation.NavigateTo("decks");
-    });
+        searchVersion++;
+        if (searching)
+        {
+            notice = null;
+        }
+        searching = false;
+        activeIndex = -1;
+        results = [];
+    }
+
+    private async Task SubmitSearch()
+    {
+        if (activeIndex >= 0)
+        {
+            await Add(results[activeIndex]);
+            return;
+        }
+        if (searching || string.IsNullOrWhiteSpace(query))
+        {
+            return;
+        }
+        ResetSearch();
+        var version = searchVersion;
+        searching = true;
+        notice = "Searching cards…";
+        try
+        {
+            var matches = await Api.SearchCards(query.Trim());
+            if (version != searchVersion)
+            {
+                return;
+            }
+            results = matches;
+            notice = matches.Length == 0 ? "No matching cards." : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            if (version == searchVersion)
+            {
+                notice = "Card search is unavailable. Press Enter to retry.";
+            }
+        }
+        finally
+        {
+            if (version == searchVersion)
+            {
+                searching = false;
+            }
+        }
+    }
+
+    private async Task NavigateResults(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape") { ResetSearch(); return; }
+        if (results.Length == 0)
+        {
+            return;
+        }
+        switch (args.Key)
+        {
+            case "ArrowDown": activeIndex = Math.Min(activeIndex + 1, results.Length - 1); break;
+            case "ArrowUp": activeIndex = activeIndex < 0 ? results.Length - 1 : Math.Max(activeIndex - 1, 0); break;
+            default: return;
+        }
+        await (await EditorModule).InvokeVoidAsync("scrollResult", $"card-result-{activeIndex}");
+    }
+
+    private async Task Add(MtgCard card)
+    {
+        DeckCard.Merge(cards, new(card.Name, 1, card.Type, card.FrontImage, ScryfallUri: card.ScryfallUri));
+        notice = null;
+        ResetSearch();
+        query = "";
+        var save = Autosave($"Added {card.Name}.");
+        await searchInput.FocusAsync();
+        await save;
+    }
+
+    private async Task Import()
+    {
+        await Run(ImportCards);
+        if (Error is not null)
+        {
+            Toasts.Show($"Import failed. {Error}", true);
+        }
+    }
+
+    private async Task ImportCards()
+    {
+        importAttempted = true;
+        var entries = await Resolve(DeckCard.Parse(paste).ToArray());
+        var updated = new List<DeckCard>(cards);
+        foreach (var entry in entries) DeckCard.Merge(updated, entry);
+        cards = updated;
+        var unknown = entries.Count(c => c.Type is null);
+        var message = $"Imported {entries.Sum(c => (long)c.Quantity)} cards." +
+            (unknown > 0 ? $" Unmatched names in Other: {unknown}." : "");
+        paste = "";
+        await CloseImport();
+        await Autosave(message);
+    }
+
+    private void ChangeQuantity(DeckCard card, int delta)
+    {
+        if (delta > 0 && card.Quantity == int.MaxValue)
+        {
+            return;
+        }
+        var index = cards.IndexOf(card);
+        if (card.Quantity + delta == 0) { cards.RemoveAt(index); selected = null; }
+        else { selected = card with { Quantity = card.Quantity + delta }; cards[index] = selected; }
+    }
+
+    private void MoveCommander(DeckCard card)
+    {
+        DeckCard.Merge(cards, card with { Quantity = 1, Commander = !card.Commander });
+        ChangeQuantity(card, -1);
+        selected = null;
+    }
+
+    private async Task ChangeFormat(ChangeEventArgs args)
+    {
+        format = args.Value.ToString();
+        foreach (var card in cards.Where(c => c.Commander && format != "Commander").ToArray())
+        {
+            DeckCard.Merge(cards, card with { Commander = false });
+            cards.Remove(card);
+        }
+        selected = null;
+        await Autosave($"Deck type changed to {format}.");
+    }
+
+    private Task SaveName() => Autosave("Deck name saved.");
+
+    private async Task Autosave(string message)
+    {
+        var list = string.Join("\n", cards.Select(c => $"{c.Quantity} {c.Name}"));
+        var snapshot = editing with { Name = name.Trim(), Format = format, Cards = list, Entries = [.. cards] };
+        await writes.WaitAsync();
+        try
+        {
+            var firstSave = editing.Revision == 0;
+            editing = await DeckStore.Save(snapshot with { Revision = editing.Revision });
+            Toasts.Show(message);
+            if (firstSave && !disposed)
+            {
+                Navigation.NavigateTo($"decks/{editing.Id:D}", replace: true);
+            }
+        }
+        catch (DeckStorageException ex) { Toasts.Show($"Deck not saved. {ex.Message}", true); }
+        catch (JSException) { Toasts.Show("Deck not saved. Check browser storage and try your change again.", true); }
+        finally { writes.Release(); }
+    }
+
+    private async Task Delete()
+    {
+        await Run(async () =>
+        {
+            await writes.WaitAsync();
+            try { await DeckStore.Delete(editing); }
+            finally { writes.Release(); }
+            Toasts.Show("Deck deleted.");
+            Navigation.NavigateTo("decks");
+        });
+        if (Error is not null) { Toasts.Show($"Delete failed. {Error}", true); }
+    }
 }

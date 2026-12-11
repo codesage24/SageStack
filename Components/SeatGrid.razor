@@ -54,15 +54,24 @@
 
     protected override void OnParametersSet()
     {
-        if (first > Seats) first = Math.Max(1, first - PageSize);
+        if (first > Seats)
+        {
+            first = Math.Max(1, first - PageSize);
+        }
         if (pending is not null && (!Editable || Seats != pending.Seats ||
-            Players.ElementAtOrDefault(pending.Number - 1)?.Id != pending.Occupant)) pending = null;
+            Players.ElementAtOrDefault(pending.Number - 1)?.Id != pending.Occupant))
+        {
+            pending = null;
+        }
     }
     private Task Add() => OnChange.InvokeAsync(new SeatChange(Seats, Seats + 1, null));
     private Task Remove(int number, SeatedPlayer player)
     {
         var change = new SeatChange(Seats, number, player?.Id);
-        if (player is null) return OnChange.InvokeAsync(change);
+        if (player is null)
+        {
+            return OnChange.InvokeAsync(change);
+        }
         pending = change;
         pendingName = player.Name;
         return Task.CompletedTask;

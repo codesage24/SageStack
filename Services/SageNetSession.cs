@@ -24,14 +24,19 @@ public sealed class SageNetSession(HttpClient http, IConfiguration configuration
     private string ReadClaim(string claim)
     {
         var parts = AccessToken?.Split('.');
-        if (parts?.Length != 3) return null;
+        if (parts?.Length != 3)
+        {
+            return null;
+        }
         try
         {
             using var payload = JsonDocument.Parse(Base64Url.DecodeFromChars(parts[1]));
             if (payload.RootElement.ValueKind == JsonValueKind.Object &&
                 payload.RootElement.TryGetProperty(claim, out var value) && value.ValueKind == JsonValueKind.String &&
                 !string.IsNullOrWhiteSpace(value.GetString()))
+            {
                 return value.GetString();
+            }
         }
         catch (FormatException) { }
         catch (JsonException) { }
@@ -83,13 +88,20 @@ public sealed class SageNetSession(HttpClient http, IConfiguration configuration
         using var response = await http.SendAsync(request);
         
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
             return "Check your email or username and password.";
+        }
         if (!response.IsSuccessStatusCode)
+        {
             return "SageNet could not sign you in. Please try again.";
+        }
 
         var result = await response.Content.ReadFromJsonAsync(SessionJson.Default.LoginResponse);
         var next = new SessionTicket(login.EmailOrUsername, result?.AccessToken, result?.ExpiresUtc ?? default);
-        if (!IsCurrent(next)) return "SageNet returned an invalid session.";
+        if (!IsCurrent(next))
+        {
+            return "SageNet returned an invalid session.";
+        }
 
         await js.InvokeVoidAsync("sessionStorage.setItem", StorageKey, JsonSerializer.Serialize(next, SessionJson.Default.SessionTicket));
 

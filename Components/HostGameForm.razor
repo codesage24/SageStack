@@ -20,7 +20,10 @@ else
 
     private async Task Open()
     {
-        if (opening) return;
+        if (opening)
+        {
+            return;
+        }
         opening = true;
         error = null;
         try
@@ -30,14 +33,26 @@ else
             try
             {
                 var saved = await JS.InvokeAsync<string>("localStorage.getItem", key + "format");
-                if (saved is "Standard" or "Commander" or "Brawl" or "Free") format = saved;
+                if (saved is "Standard" or "Commander" or "Brawl" or "Free")
+                {
+                    format = saved;
+                }
                 notes = await JS.InvokeAsync<string>("localStorage.getItem", key + "notes") ?? "";
             }
             catch (JSException) { /* Browser storage is optional. */ }
-            if (disposed) return;
+            if (disposed)
+            {
+                return;
+            }
             await Api.CreateGame(new(id, $"{Session.AccountName}'s Game", format == "Commander" ? 4 : 2, format, notes, false));
-            if (!disposed) Navigation.NavigateTo($"play/lobby/{id}", replace: true);
-            else await Api.Leave(id);
+            if (!disposed)
+            {
+                Navigation.NavigateTo($"play/lobby/{id}", replace: true);
+            }
+            else
+            {
+                await Api.Leave(id);
+            }
         }
         catch (HttpRequestException ex)
         {

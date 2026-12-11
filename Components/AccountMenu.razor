@@ -51,7 +51,10 @@
     private void ScheduleExpiry()
     {
         expiry?.Dispose();
-        if (Session.AccessToken is null) return;
+        if (Session.AccessToken is null)
+        {
+            return;
+        }
         var remaining = Session.ExpiresUtc - DateTimeOffset.UtcNow;
         expiry = new Timer(_ => InvokeAsync(() => { Session.NotifyChanged(); StateHasChanged(); }), null,
             remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
@@ -74,12 +77,16 @@
 
     private async Task SignIn()
     {
-        if (busy) return;
+        if (busy)
+        {
+            return;
+        }
         busy = true;
         error = null;
         try
         {
-            var fields = await JS.InvokeAsync<string[]>("sageSignInFields", loginForm);
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/AccountMenu.razor.js");
+            var fields = await module.InvokeAsync<string[]>("signInFields", loginForm);
             identifier = fields[0];
             error = await Session.SignInAsync(identifier, fields[1]);
             if (error is null)
@@ -97,7 +104,10 @@
 
     private async Task SignOut()
     {
-        if (busy) return;
+        if (busy)
+        {
+            return;
+        }
         busy = true;
         try
         {

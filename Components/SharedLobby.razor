@@ -71,19 +71,30 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
     private bool connectionError;
     private readonly PeriodicTimer timer = new(TimeSpan.FromSeconds(3));
 
+    private Task<IJSObjectReference> lobbyModule;
     private HubConnection connection;
     private readonly CancellationTokenSource lifetime = new();
 
     protected override async Task OnInitializedAsync()
     {
+        lobbyModule = JS.InvokeAsync<IJSObjectReference>("import", "./Components/SharedLobby.razor.js").AsTask();
         await Update();
-        if (disposed || left) return;
+        if (disposed || left)
+        {
+            return;
+        }
         await RefreshDecks();
-        if (disposed || left) return;
+        if (disposed || left)
+        {
+            return;
+        }
         connection = Api.GameConnection(Id);
         connection.On("HostLeft", () => InvokeAsync(() =>
         {
-            if (!disposed && !left && exit is null) ReturnToPlay("hostLeft");
+            if (!disposed && !left && exit is null)
+            {
+                ReturnToPlay("hostLeft");
+            }
         }));
         connection.On("RoomChanged", RefreshRoom);
         connection.Reconnected += _ => RefreshRoom();
@@ -95,22 +106,34 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
         int ticks = 0;
         do
         {
-            if (disposed || left) return;
+            if (disposed || left)
+            {
+                return;
+            }
             if (connection.State == HubConnectionState.Disconnected)
             {
                 try { await connection.StartAsync(lifetime.Token); }
                 catch (Exception) when (!disposed) { /* REST refresh keeps the room usable during outages. */ }
                 catch (OperationCanceledException) when (disposed) { return; }
             }
-            if (connection.State != HubConnectionState.Connected || ticks++ % 10 == 0) await RefreshRoom();
+            if (connection.State != HubConnectionState.Connected || ticks++ % 10 == 0)
+            {
+                await RefreshRoom();
+            }
         } while (!disposed && await timer.WaitForNextTickAsync());
     }
 
     private Task RefreshRoom() => InvokeAsync(async () =>
     {
-        if (disposed || left) return;
+        if (disposed || left)
+        {
+            return;
+        }
         await Update();
-        if (!disposed) StateHasChanged();
+        if (!disposed)
+        {
+            StateHasChanged();
+        }
     });
 
     private Task SaveSettings(LobbySettings settings) => Update(async () =>
@@ -145,7 +168,7 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
         if (args.Value?.ToString() == "create")
         {
             pickerVersion++;
-            var opened = await JS.InvokeAsync<bool>("sageDecks.openPage");
+            var opened = await (await lobbyModule).InvokeAsync<bool>("openDecksPage");
             deckError = opened ? null : "Allow pop-ups for SageStack to open the decks page.";
             return;
         }
@@ -175,22 +198,36 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
         busy = action is not null;
         try
         {
-            if (action is not null) await action();
+            if (action is not null)
+            {
+                await action();
+            }
             var current = await Api.Room(Id);
             if (room is not null)
             {
                 var departed = room.Players.ExceptBy(current.Players.Select(p => p.Id), p => p.Id).ToArray();
                 if (departed.Length > 0)
+                {
                     departureNotice = $"{string.Join(", ", departed.Select(p => p.Name))} left the lobby.";
+                }
             }
             room = current;
-            if (action is not null || connectionError) error = null;
+            if (action is not null || connectionError)
+            {
+                error = null;
+            }
             connectionError = false;
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
-            if (!disposed && !left && action is null && exit is null) ReturnToPlay("unavailable");
-            else error = "The lobby update is unavailable. Refresh and try again.";
+            if (!disposed && !left && action is null && exit is null)
+            {
+                ReturnToPlay("unavailable");
+            }
+            else
+            {
+                error = "The lobby update is unavailable. Refresh and try again.";
+            }
         }
         catch (HttpRequestException ex)
         {
@@ -232,8 +269,14 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
 
     private async Task Leave()
     {
-        if (await ExitRoom()) ReturnToPlay();
-        else exit = null;
+        if (await ExitRoom())
+        {
+            ReturnToPlay();
+        }
+        else
+        {
+            exit = null;
+        }
     }
 
     private void ReturnToPlay(string reason = null)
@@ -247,7 +290,14 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
         disposed = true;
         timer.Dispose();
         lifetime.Cancel();
-        if (connection is not null) await connection.DisposeAsync();
+        if (connection is not null)
+        {
+            await connection.DisposeAsync();
+        }
         lifetime.Dispose();
+        if (lobbyModule is not null)
+        {
+            await (await lobbyModule).DisposeAsync();
+        }
     }
 }

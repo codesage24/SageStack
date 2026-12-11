@@ -22,6 +22,7 @@ public class Program
         services.AddScoped<SageNetSession>();
         services.AddScoped<SageStackApi>();
         services.AddScoped<LocalDeckStore>();
+        services.AddScoped<ToastService>();
         services.AddScoped<ILocalStorageService, LocalStorageService>();
         services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(environment.BaseAddress) });
     }
