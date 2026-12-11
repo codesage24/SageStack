@@ -83,15 +83,18 @@
             }
         </div>
         <div popover="auto" class="card-menu" @ref="actionMenu" role="group" aria-label="Card actions">
+            <div class="copy-controls" role="group" aria-label="Card quantity">
+                <button type="button" title="Add copy" aria-label="Add copy" disabled="@(actionCard?.Quantity == int.MaxValue)" @onclick="() => ApplyAction(1)">+</button>
+                <output aria-label="Copies">@actionCard?.Quantity</output>
+                <button type="button" title="Remove copy" aria-label="Remove copy" @onclick="() => ApplyAction(-1)">−</button>
+            </div>
+            <hr />
             <button type="button" aria-haspopup="dialog" @onclick="Magnify">Magnify</button>
             @if (actionCard is not null)
             {
                 <a href="@actionCard.ScryfallLink" target="_blank" rel="noopener noreferrer"
                    aria-label="@($"View {actionCard.Name} on Scryfall (opens in a new tab or window)")">Scryfall</a>
             }
-            <hr />
-            <button @onclick="() => ApplyAction(1)">Add copy</button>
-            <button @onclick="() => ApplyAction(-1)">Remove copy</button>
             @if (format == "Commander")
             {
                 <hr />
@@ -171,20 +174,26 @@ else if (Loaded) { <p>This deck is unavailable for this account in this browser.
 
     private async Task ApplyAction(int quantityChange)
     {
-        await (await EditorModule).InvokeVoidAsync("hideMenu", actionMenu);
-        if (!cards.Contains(actionCard))
+        var card = actionCard;
+        if (!cards.Contains(card))
         {
             return;
         }
         if (quantityChange == 0)
         {
-            MoveCommander(actionCard);
+            MoveCommander(card);
+            actionCard = null;
         }
         else
         {
-            ChangeQuantity(actionCard, quantityChange);
+            actionCard = ChangeQuantity(card, quantityChange);
         }
-        await Autosave($"{actionCard.Name} updated.");
+        var save = Autosave($"{card.Name} updated.");
+        if (actionCard is null)
+        {
+            await (await EditorModule).InvokeVoidAsync("hideMenu", actionMenu);
+        }
+        await save;
     }
     private IEnumerable<string> Categories => (format == "Commander" ? new[] { "Commander" } : Array.Empty<string>())
         .Union(cards.Select(c => c.Category).Distinct().Order());
@@ -341,15 +350,22 @@ else if (Loaded) { <p>This deck is unavailable for this account in this browser.
         await Autosave(message);
     }
 
-    private void ChangeQuantity(DeckCard card, int delta)
+    private DeckCard ChangeQuantity(DeckCard card, int delta)
     {
         if (delta > 0 && card.Quantity == int.MaxValue)
         {
-            return;
+            return card;
         }
         var index = cards.IndexOf(card);
-        if (card.Quantity + delta == 0) { cards.RemoveAt(index); selected = null; }
-        else { selected = card with { Quantity = card.Quantity + delta }; cards[index] = selected; }
+        if (card.Quantity + delta == 0)
+        {
+            cards.RemoveAt(index);
+            selected = null;
+            return null;
+        }
+        selected = card with { Quantity = card.Quantity + delta };
+        cards[index] = selected;
+        return selected;
     }
 
     private void MoveCommander(DeckCard card)
