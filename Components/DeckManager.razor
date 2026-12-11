@@ -3,72 +3,22 @@
 
 <div class="workspace-bar">
     <button disabled="@Busy" @onclick="() => Run()">Refresh</button>
-    <button class="primary" disabled="@(Busy || editing is not null)" @onclick="NewDeck">New deck</button>
+    <a class="new-deck" href="decks/new">New deck</a>
 </div>
 @if (Error is not null) { <p class="workspace-error" role="alert">@Error</p> }
-@if (Busy) { <p role="status">Updating decks…</p> }
-@if (editing is not null)
-{
-    <form class="workspace-editor" @onsubmit="Save" @onsubmit:preventDefault>
-        <h2>@(editing.Revision == 0 ? "Create deck" : "Edit deck")</h2>
-        <label>Deck name<input required maxlength="100" @bind="name" /></label>
-        <label>Game type<select @bind="format"><option>Standard</option><option>Commander</option><option>Brawl</option><option>Free</option></select></label>
-        <label>Card list<textarea rows="10" maxlength="50000" placeholder="1 Sol Ring" @bind="cards"></textarea></label>
-        <div class="buttons">
-            <button class="primary" disabled="@Busy">Save deck</button>
-            <button disabled="@Busy" type="button" @onclick="() => editing = null">Cancel</button>
-        </div>
-    </form>
-}
-@if (Loaded && decks.Length == 0 && editing is null)
+@if (Busy) { <p role="status">Loading decks.</p> }
+@if (Loaded && decks.Length == 0)
 {
     <p class="workspace-note">Your deck collection is empty. Create your first deck to add a card list.</p>
 }
-@foreach (var deck in decks)
-{
-    <article class="deck-entry" @key="deck.Id">
-        <div class="workspace-row">
-            <details><summary>@deck.Name</summary><pre>@(string.IsNullOrWhiteSpace(deck.Cards) ? "No cards yet." : deck.Cards)</pre></details>
-            <div class="buttons">
-                <button disabled="@(Busy || editing is not null)" @onclick="() => Edit(deck)">Edit</button>
-                <button disabled="@(Busy || editing is not null)" @onclick="() => deleting = deck.Id">Delete</button>
-            </div>
-        </div>
-        @if (deleting == deck.Id)
-        {
-            <div class="confirm">
-                <strong>Delete @deck.Name?</strong>
-                <button disabled="@Busy" @onclick="() => Delete(deck)">Delete deck</button>
-                <button disabled="@Busy" @onclick="() => deleting = null">Cancel</button>
-            </div>
-        }
-    </article>
-}
+<div class="deck-grid">
+    @foreach (var deck in decks)
+    {
+        <DeckTile @key="deck" Deck="deck" />
+    }
+</div>
 
 @code {
     private PlayerDeck[] decks = [];
-    private PlayerDeck editing;
-    private Guid? deleting;
-    private string name, cards, format;
-
     protected override async Task Load() => decks = await DeckStore.List();
-    private void NewDeck() => Edit(new PlayerDeck(Guid.NewGuid(), "", "", 0));
-    private void Edit(PlayerDeck deck)
-    {
-        deleting = null;
-        editing = deck;
-        name = deck.Name;
-        cards = deck.Cards;
-        format = deck.Format ?? "Free";
-    }
-    private Task Save() => Run(async () =>
-    {
-        await DeckStore.Save(editing with { Name = name.Trim(), Cards = cards, Format = format });
-        editing = null;
-    });
-    private Task Delete(PlayerDeck deck) => Run(async () =>
-    {
-        await DeckStore.Delete(deck);
-        deleting = null;
-    });
 }

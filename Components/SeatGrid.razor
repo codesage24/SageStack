@@ -5,7 +5,7 @@
         {
             int number = (int)index;
             var player = number <= Players.Length ? Players[number - 1] : null;
-            <li class="@(number == 1 ? "owner" : "")">
+            <li class="@(number == 1 ? "owner" : "") @(player?.Ready == true ? "ready" : "")">
                 <small>Seat @number</small>
                 <strong>@(player?.Name ?? "Open seat")</strong>
                 @if (player is not null)

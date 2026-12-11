@@ -1,0 +1,62 @@
+@inherits WorkspacePanel
+@inject LocalDeckStore DeckStore
+@inject NavigationManager Navigation
+
+@if (Error is not null) { <p class="workspace-error" role="alert">@Error</p> }
+@if (editing is not null)
+{
+    <form class="workspace-editor" @onsubmit="Save" @onsubmit:preventDefault>
+        <label>Deck name<input required maxlength="100" @bind="name" /></label>
+        <label>Game type<select @bind="format"><option>Standard</option><option>Commander</option><option>Brawl</option><option>Free</option></select></label>
+        <label>Card list<textarea rows="10" maxlength="50000" placeholder="1 Sol Ring" @bind="cards"></textarea></label>
+        <div class="buttons">
+            <button class="primary" disabled="@Busy">Save deck</button>
+            <a href="decks">Cancel</a>
+            @if (Id.HasValue)
+            {
+                <button disabled="@Busy" type="button" @onclick="() => deleting = true">Delete deck</button>
+            }
+        </div>
+        @if (deleting)
+        {
+            <div class="confirm">
+                <strong>Delete @editing.Name?</strong>
+                <button disabled="@Busy" type="button" @onclick="Delete">Delete deck</button>
+                <button disabled="@Busy" type="button" @onclick="() => deleting = false">Cancel</button>
+            </div>
+        }
+    </form>
+}
+else if (Busy) { <p role="status">Loading deck.</p> }
+else if (Loaded) { <p>This deck is unavailable for this account in this browser.</p> }
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+    private PlayerDeck editing;
+    private bool deleting;
+    private string name, format, cards;
+
+    protected override async Task Load()
+    {
+        if (editing is not null) return;
+        editing = Id.HasValue
+            ? (await DeckStore.List()).FirstOrDefault(d => d.Id == Id)
+            : new PlayerDeck(Guid.NewGuid(), "", "", 0);
+        if (editing is null) return;
+        name = editing.Name;
+        format = editing.Format ?? "Free";
+        cards = editing.Cards;
+    }
+
+    private Task Save() => Run(async () =>
+    {
+        await DeckStore.Save(editing with { Name = name.Trim(), Format = format, Cards = cards });
+        Navigation.NavigateTo("decks");
+    });
+
+    private Task Delete() => Run(async () =>
+    {
+        await DeckStore.Delete(editing);
+        Navigation.NavigateTo("decks");
+    });
+}

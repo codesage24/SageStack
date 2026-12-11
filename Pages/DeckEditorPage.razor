@@ -1,0 +1,18 @@
+@page "/decks/new"
+@page "/decks/{Id:guid}"
+@using SageStack.Components
+
+<PageTitle>@(Id.HasValue ? "Edit deck" : "New deck") | SageStack</PageTitle>
+<section class="workspace">
+    <div class="lobby-heading">
+        <h1>@(Id.HasValue ? "Edit deck" : "New deck")</h1>
+        <a href="decks">Back to decks</a>
+    </div>
+    <AccountWorkspace Purpose="manage your decks">
+        <DeckEditor @key="Id" Id="Id" />
+    </AccountWorkspace>
+</section>
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+}

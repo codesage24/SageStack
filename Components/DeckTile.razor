@@ -1,0 +1,34 @@
+@implements IDisposable
+@inject SageStackApi Api
+
+<a class="tile" href="@($"decks/{Deck.Id:D}")">
+    @if (image is not null)
+    {
+        <img src="@image" alt="" loading="lazy" @onerror="() => image = null" />
+    }
+    <div class="caption">
+        <strong>@Deck.Name</strong>
+        <span>@(Deck.Format ?? "Free")</span>
+    </div>
+</a>
+
+@code {
+    [Parameter, EditorRequired] public PlayerDeck Deck { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private string image;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { image = await Api.DeckImage(Deck.Cards, lifetime.Token); }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            // The locally saved deck stays usable when art is unavailable.
+        }
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

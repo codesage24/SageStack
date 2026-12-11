@@ -1,0 +1,12 @@
+.deck-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+    gap: 1rem;
+}
+.new-deck {
+    padding: .65rem .85rem;
+    border-radius: .45rem;
+    color: var(--on-accent);
+    background: var(--violet);
+    font-weight: 650;
+}

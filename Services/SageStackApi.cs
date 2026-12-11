@@ -14,6 +14,7 @@ public record GameRoom(string Name, int Seats, string Format, bool Started, bool
 public record LobbySettings(string Name, string Format, string Notes, bool IsPublic);
 public record PlayerPreparation(string Format, int FormatVersion, Guid? DeckId, string DeckName, bool Ready);
 public record SeatChange(int Seats, int Number, string Occupant);
+internal record CardImage(string FrontImage);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(LobbyGame[]))]
@@ -23,6 +24,8 @@ public record SeatChange(int Seats, int Number, string Occupant);
 [JsonSerializable(typeof(PlayerPreparation))]
 [JsonSerializable(typeof(SeatChange))]
 [JsonSerializable(typeof(PlayerDeck))]
+[JsonSerializable(typeof(string[]))]
+[JsonSerializable(typeof(CardImage[]))]
 internal partial class TableJson : JsonSerializerContext { }
 
 public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNetSession session)
@@ -41,6 +44,28 @@ public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNet
                 options => options.AccessTokenProvider = () => Task.FromResult(session.AccessToken))
             .WithAutomaticReconnect()
             .Build();
+
+    public async Task<string> DeckImage(string cards, CancellationToken cancellationToken)
+    {
+        // Accept plain names, quantity-prefixed lists, and Arena set/collector suffixes.
+        var names = (cards ?? "").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Where(line => !line.StartsWith('#') && !line.StartsWith("//") && !line.EndsWith(':'))
+            .Select(line => System.Text.RegularExpressions.Regex.Replace(line, @"^(?:\d+[xX]?\s+)|(?:\s+\([A-Za-z0-9]+\)\s+\S+.*)$", "").Trim())
+            .Where(name => name.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var batch in names.Chunk(75))
+        {
+            using var response = await http.PostAsJsonAsync(new Uri(ServerAddress(), "api/mtg/cards/collection"),
+                batch, TableJson.Default.StringArray, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            var matches = await response.Content.ReadFromJsonAsync(TableJson.Default.CardImageArray, cancellationToken);
+            var image = matches?.FirstOrDefault(card => Uri.TryCreate(card?.FrontImage, UriKind.Absolute, out var uri)
+                && uri.Scheme == Uri.UriSchemeHttps);
+            if (image is not null) return image.FrontImage;
+        }
+        return null;
+    }
 
     private async Task<HttpResponseMessage> Send(HttpMethod method, string path, HttpContent content = null)
     {

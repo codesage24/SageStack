@@ -2,6 +2,16 @@ h2 { margin: 0 0 1rem; }
 .seat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); gap: .7rem; list-style: none; padding: 0; }
 .seat-grid li { display: grid; align-content: start; gap: .25rem; padding: 1rem; min-height: 6.5rem; border: 1px dashed var(--field-line); border-radius: .65rem; overflow-wrap: anywhere; }
 .seat-grid .owner { border: 1px solid var(--violet); background: var(--panel); }
+.seat-grid .ready {
+    border: 1px solid #36c878;
+    box-shadow: 0 0 5px rgb(54 200 120 / 35%);
+}
+@media (prefers-reduced-motion: no-preference) {
+    .seat-grid .ready { animation: seat-ready-glow 1.8s ease-in-out infinite alternate; }
+}
+@keyframes seat-ready-glow {
+    to { box-shadow: 0 0 12px 2px rgb(54 200 120 / 65%); }
+}
 .seat-grid small, .seat-grid span { color: var(--muted); }
 .seat-grid li { position: relative; padding-right: 2.25rem; }
 .seat-grid .remove { position: absolute; top: .25rem; right: .25rem; border: 0; padding: .15rem .5rem; font-size: 1.2rem; background: transparent; }
