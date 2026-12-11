@@ -17,6 +17,10 @@
         </label>
         <label>Table notes (optional)<textarea rows="3" maxlength="500" @bind="notes" placeholder="House rules or preferences for joining players"></textarea></label>
     </fieldset>
+    <div>
+        <LobbyInvite GameId="gameId" />
+        <small>Players can join through this link once you create the game.</small>
+    </div>
     <SeatGrid Seats="seats" Players="@(new[] { new SeatedPlayer(string.Empty, Session.AccountName) })"
               Editable="true" Busy="@(!ready || submitting)" OnChange="ChangeSeats" />
     <div class="buttons submit">

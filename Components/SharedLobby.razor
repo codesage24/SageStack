@@ -1,4 +1,5 @@
-@implements IDisposable
+@using Microsoft.AspNetCore.SignalR.Client
+@implements IAsyncDisposable
 @inject SageStackApi Api
 @inject NavigationManager Navigation
 
@@ -7,6 +8,10 @@
 {
     <h2>@room.Name</h2>
     <p>@room.Format · @(room.Started ? "Started" : "Waiting for players")</p>
+    @if (room.Host && !room.Started)
+    {
+        <LobbyInvite GameId="Id" />
+    }
     <SeatGrid Seats="room.Seats" Players="room.Players" Editable="@(room.Host && !room.Started)"
               Busy="busy" OnChange="ChangeSeat" />
     <div class="buttons">
@@ -29,20 +34,41 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
     private bool connectionError;
     private readonly PeriodicTimer timer = new(TimeSpan.FromSeconds(3));
 
+    private HubConnection connection;
+    private readonly CancellationTokenSource lifetime = new();
+
     protected override async Task OnInitializedAsync()
     {
         await Update();
-        if (!disposed && !left) _ = Poll();
+        if (disposed || left) return;
+        connection = Api.GameConnection(Id);
+        connection.On("RoomChanged", RefreshRoom);
+        connection.Reconnected += _ => RefreshRoom();
+        _ = Poll();
     }
 
     private async Task Poll()
     {
-        while (await timer.WaitForNextTickAsync())
+        int ticks = 0;
+        do
         {
             if (disposed || left) return;
-            await InvokeAsync(async () => { await Update(); if (!disposed) StateHasChanged(); });
-        }
+            if (connection.State == HubConnectionState.Disconnected)
+            {
+                try { await connection.StartAsync(lifetime.Token); }
+                catch (Exception) when (!disposed) { /* REST refresh keeps the room usable during outages. */ }
+                catch (OperationCanceledException) when (disposed) { return; }
+            }
+            if (connection.State != HubConnectionState.Connected || ticks++ % 10 == 0) await RefreshRoom();
+        } while (!disposed && await timer.WaitForNextTickAsync());
     }
+
+    private Task RefreshRoom() => InvokeAsync(async () =>
+    {
+        if (disposed || left) return;
+        await Update();
+        if (!disposed) StateHasChanged();
+    });
 
     private Task ChangeSeat(SeatChange change) => Update(() => Api.ChangeSeat(Id, change));
     private Task Start() => Update(() => Api.Start(Id));
@@ -113,9 +139,12 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
         Navigation.NavigateTo("play", replace: true);
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         disposed = true;
         timer.Dispose();
+        lifetime.Cancel();
+        if (connection is not null) await connection.DisposeAsync();
+        lifetime.Dispose();
     }
 }

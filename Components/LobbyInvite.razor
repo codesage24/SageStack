@@ -1,0 +1,26 @@
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<div class="invite">
+    <label>Lobby invite link
+        <input type="url" readonly value="@Link" />
+    </label>
+    <button type="button" @onclick="Copy">Copy link</button>
+    @if (message is not null) { <small role="status">@message</small> }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid GameId { get; set; }
+    private string Link => Navigation.ToAbsoluteUri($"play/join/{GameId:D}").AbsoluteUri;
+    private string message;
+
+    private async Task Copy()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", Link);
+            message = "Link copied.";
+        }
+        catch (JSException) { message = "Select the link and copy it manually."; }
+    }
+}

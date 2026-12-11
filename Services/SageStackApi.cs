@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.SignalR.Client;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -22,17 +23,25 @@ internal partial class TableJson : JsonSerializerContext { }
 
 public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNetSession session)
 {
+    private Uri ServerAddress()
+    {
+        var root = new Uri(config["SageNet:BaseUrl"], UriKind.Absolute);
+        if (root.Scheme != "https" && !(root.IsLoopback && root.Scheme == "http"))
+            throw new HttpRequestException("Invalid SageNet address.");
+        return root;
+    }
+
+    public HubConnection GameConnection(Guid id) =>
+        new HubConnectionBuilder()
+            .WithUrl(new Uri(ServerAddress(), $"hubs/sagestack?gameId={id:D}"),
+                options => options.AccessTokenProvider = () => Task.FromResult(session.AccessToken))
+            .WithAutomaticReconnect()
+            .Build();
+
     private async Task<HttpResponseMessage> Send(HttpMethod method, string path, HttpContent content = null)
     {
         var token = session.AccessToken ?? throw new HttpRequestException("Sign in to continue.", null, System.Net.HttpStatusCode.Unauthorized);
-        var root = new Uri(config["SageNet:BaseUrl"], UriKind.Absolute);
-
-        if (root.Scheme != "https" && !(root.IsLoopback && root.Scheme == "http"))
-        {
-            throw new HttpRequestException("Invalid SageNet address.");
-        }
-
-        using var request = new HttpRequestMessage(method, new Uri(root, "api/sagestack/" + path)) { Content = content };
+        using var request = new HttpRequestMessage(method, new Uri(ServerAddress(), "api/sagestack/" + path)) { Content = content };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         var response = await http.SendAsync(request);
         if (response.IsSuccessStatusCode) return response;

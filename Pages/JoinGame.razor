@@ -1,0 +1,55 @@
+@page "/play/join/{GameId:guid}"
+@using SageStack.Components
+@inject SageStackApi Api
+@inject NavigationManager Navigation
+
+<PageTitle>Join game | SageStack</PageTitle>
+<section class="workspace">
+    <h1>Game invitation</h1>
+
+    <AccountWorkspace Purpose="join this game">
+        <div class="workspace-bar">
+            <button class="primary" disabled="@joining" @onclick="Join">@(joining ? "Joining…" : "Join game")</button>
+            <a href="play">Back to Play</a>
+        </div>
+        @if (error is not null) { <p class="workspace-error" role="alert">@error</p> }
+    </AccountWorkspace>
+</section>
+
+@code {
+    [Parameter] public Guid GameId { get; set; }
+    private bool joining;
+    private string error;
+
+    protected override void OnParametersSet() => error = null;
+
+    private async Task Join()
+    {
+        if (joining) return;
+        joining = true;
+        error = null;
+        var id = GameId;
+        try
+        {
+            try { await Api.Join(id); }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict)
+            {
+                // A player who already has a seat can reopen the same invitation.
+                await Api.Room(id);
+            }
+            if (GameId == id) Navigation.NavigateTo($"play/lobby/{id:D}", replace: true);
+        }
+        catch (HttpRequestException ex)
+        {
+            error = ex.StatusCode switch
+            {
+                System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Conflict =>
+                    "No seat is available. The lobby may be full, started, closed, or awaiting creation.",
+                System.Net.HttpStatusCode.Unauthorized => "Sign in with SageNet to join this game.",
+                _ => "Could not reach the lobby. Please try again."
+            };
+        }
+        catch (OperationCanceledException) { error = "The request timed out. Please try again."; }
+        finally { joining = false; }
+    }
+}
