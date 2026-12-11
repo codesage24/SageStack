@@ -9,39 +9,46 @@
 <NavigationLock OnBeforeInternalNavigation="LeavingPage" />
 @if (room is not null)
 {
-    <h2>@room.Name</h2>
-    <p>@room.Format · @(room.Started ? "Started" : "Waiting for players")</p>
-    @if (room.Host && !room.Started)
-    {
-        <LobbySettingsEditor Room="room" Busy="busy" OnSave="SaveSettings" />
-        <LobbyInvite GameId="Id" />
-    }
-    <SeatGrid Seats="room.Seats" Players="room.Players" Editable="@(room.Host && !room.Started)"
-              Busy="busy" OnChange="ChangeSeat" />
-    @if (!room.Started && Self is { } self)
-    {
-        <div class="workspace-bar">
-            <label>Your @room.Format deck
-                <select value="@self.DeckId" disabled="@busy" @onchange="SelectDeck">
-                    <option value="">Select a deck</option>
-                    @foreach (var deck in MatchingDecks)
-                    {
-                        <option value="@deck.Id">@deck.Name</option>
-                    }
-                </select>
-            </label>
-            <button disabled="@(busy || !MatchingDecks.Any(d => d.Id == self.DeckId))"
-                    @onclick="() => SetReady(self)">@(self.Ready ? "Unready" : "Ready")</button>
-        </div>
-        @if (deckError is not null) { <p role="alert">@deckError</p> }
-        else if (!MatchingDecks.Any()) { <p>No @room.Format decks saved in this browser.</p> }
-    }
-    <div class="buttons">
-        @if (room.Host && !room.Started && room.Players.Length >= 2 && room.Players.All(p => p.Ready && p.DeckId.HasValue))
+    <div class="lobby-sections">
+        <header>
+            <h2>@room.Name</h2>
+            <p>@room.Format · @(room.Started ? "Started" : "Waiting for players")</p>
+        </header>
+        @if (room.Host && !room.Started)
         {
-            <button class="primary" disabled="@busy" @onclick="Start">Start game</button>
+            <LobbySettingsEditor Room="room" Busy="busy" OnSave="SaveSettings" />
+            <LobbyInvite GameId="Id" />
         }
-        <button disabled="@busy" @onclick="Leave">@(room.Host ? "Close lobby and leave" : "Leave lobby")</button>
+        <SeatGrid Seats="room.Seats" Players="room.Players" Editable="@(room.Host && !room.Started)"
+                  Busy="busy" OnChange="ChangeSeat" />
+        @if (departureNotice is not null) { <p role="status">@departureNotice</p> }
+        @if (!room.Started && Self is { } self)
+        {
+            <div class="workspace-bar">
+                <label>Your @room.Format deck
+                    <select @key="pickerVersion" value="@self.DeckId" disabled="@busy" @onchange="SelectDeck">
+                        <option value="">Select a deck</option>
+                        @foreach (var deck in MatchingDecks)
+                        {
+                            <option value="@deck.Id">@deck.Name</option>
+                        }
+                        <option value="create">Create a new deck (opens in a new window)</option>
+                    </select>
+                </label>
+                <button type="button" disabled="@(busy || loadingDecks)" @onclick="RefreshDecks">Refresh decks</button>
+                <button disabled="@(busy || !MatchingDecks.Any(d => d.Id == self.DeckId))"
+                        @onclick="() => SetReady(self)">@(self.Ready ? "Unready" : "Ready")</button>
+            </div>
+            @if (deckError is not null) { <p role="alert">@deckError</p> }
+            else if (!MatchingDecks.Any()) { <p>No @room.Format decks saved in this browser.</p> }
+        }
+        <div class="buttons">
+            @if (room.Host && !room.Started && room.Players.Length >= 2 && room.Players.All(p => p.Ready && p.DeckId.HasValue))
+            {
+                <button class="primary" disabled="@busy" @onclick="Start">Start game</button>
+            }
+            <button disabled="@busy" @onclick="Leave">@(room.Host ? "Close lobby and leave" : "Leave lobby")</button>
+        </div>
     </div>
 }
 else if (error is null) { <p role="status">Loading lobby…</p> }
@@ -52,9 +59,13 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
     private GameRoom room;
     private PlayerDeck[] decks = [];
     private string deckError;
+    private bool loadingDecks;
+    private int pickerVersion;
     private IEnumerable<PlayerDeck> MatchingDecks => decks.Where(d => (d.Format ?? "Free") == room.Format);
     private SeatedPlayer Self => room.Players.FirstOrDefault(p => p.Id == Session.AccountId);
     private string error;
+    private string departureNotice;
+    private Task<bool> exit;
     private bool busy, left, disposed;
     private readonly SemaphoreSlim updates = new(1);
     private bool connectionError;
@@ -67,10 +78,13 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
     {
         await Update();
         if (disposed || left) return;
-        try { decks = await DeckStore.List(); }
-        catch (Exception ex) when (ex is JSException or DeckStorageException) { deckError = "Could not load decks from this browser."; }
+        await RefreshDecks();
         if (disposed || left) return;
         connection = Api.GameConnection(Id);
+        connection.On("HostLeft", () => InvokeAsync(() =>
+        {
+            if (!disposed && !left && exit is null) ReturnToPlay("hostLeft");
+        }));
         connection.On("RoomChanged", RefreshRoom);
         connection.Reconnected += _ => RefreshRoom();
         _ = Poll();
@@ -111,11 +125,33 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
         catch (JSException) { /* Settings have already been saved to the lobby. */ }
     });
 
-    private Task SelectDeck(ChangeEventArgs args)
+    private async Task RefreshDecks()
     {
+        loadingDecks = true;
+        try
+        {
+            decks = await DeckStore.List();
+            deckError = null;
+        }
+        catch (Exception ex) when (ex is JSException or DeckStorageException)
+        {
+            deckError = "Could not load decks from this browser.";
+        }
+        finally { loadingDecks = false; }
+    }
+
+    private async Task SelectDeck(ChangeEventArgs args)
+    {
+        if (args.Value?.ToString() == "create")
+        {
+            pickerVersion++;
+            var opened = await JS.InvokeAsync<bool>("sageDecks.openPage");
+            deckError = opened ? null : "Allow pop-ups for SageStack to open the decks page.";
+            return;
+        }
         Guid.TryParse(args.Value?.ToString(), out var id);
         var deck = MatchingDecks.FirstOrDefault(d => d.Id == id);
-        return Prepare(deck?.Id, deck?.Name ?? "", false);
+        await Prepare(deck?.Id, deck?.Name ?? "", false);
     }
 
     private Task SetReady(SeatedPlayer player) => Prepare(player.DeckId, player.DeckName, !player.Ready);
@@ -140,13 +176,20 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
         try
         {
             if (action is not null) await action();
-            room = await Api.Room(Id);
+            var current = await Api.Room(Id);
+            if (room is not null)
+            {
+                var departed = room.Players.ExceptBy(current.Players.Select(p => p.Id), p => p.Id).ToArray();
+                if (departed.Length > 0)
+                    departureNotice = $"{string.Join(", ", departed.Select(p => p.Name))} left the lobby.";
+            }
+            room = current;
             if (action is not null || connectionError) error = null;
             connectionError = false;
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
-            if (!disposed && action is null) ReturnToPlay();
+            if (!disposed && !left && action is null && exit is null) ReturnToPlay("unavailable");
             else error = "The lobby update is unavailable. Refresh and try again.";
         }
         catch (HttpRequestException ex)
@@ -160,7 +203,9 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
         finally { busy = false; updates.Release(); }
     }
 
-    private async Task<bool> ExitRoom()
+    private Task<bool> ExitRoom() => exit ??= SendLeave();
+
+    private async Task<bool> SendLeave()
     {
         try
         {
@@ -179,6 +224,7 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
     {
         if (!left && !disposed && !await ExitRoom())
         {
+            exit = null;
             context.PreventNavigation();
             StateHasChanged();
         }
@@ -187,12 +233,13 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
     private async Task Leave()
     {
         if (await ExitRoom()) ReturnToPlay();
+        else exit = null;
     }
 
-    private void ReturnToPlay()
+    private void ReturnToPlay(string reason = null)
     {
         left = true;
-        Navigation.NavigateTo("play", replace: true);
+        Navigation.NavigateTo(reason is null ? "play" : $"play?lobby={reason}", replace: true);
     }
 
     public async ValueTask DisposeAsync()

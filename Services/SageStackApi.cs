@@ -47,6 +47,7 @@ public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNet
         var token = session.AccessToken ?? throw new HttpRequestException("Sign in to continue.", null, System.Net.HttpStatusCode.Unauthorized);
         using var request = new HttpRequestMessage(method, new Uri(ServerAddress(), "api/sagestack/" + path)) { Content = content };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         var response = await http.SendAsync(request);
         if (response.IsSuccessStatusCode) return response;
         var status = response.StatusCode;
@@ -58,8 +59,21 @@ public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNet
     public async Task<LobbyGame[]> Games()
     {
         using var response = await Send(HttpMethod.Get, "games");
+        if (response.StatusCode == System.Net.HttpStatusCode.NoContent) return [];
 
-        return await response.Content.ReadFromJsonAsync(TableJson.Default.LobbyGameArray) ?? [];
+        var mediaType = response.Content.Headers.ContentType?.MediaType;
+        if (string.Equals(mediaType, "text/html", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("The SageNet games endpoint returned a web page. Check that the configured SageNet server is running the SageStack API.");
+
+        try
+        {
+            return await response.Content.ReadFromJsonAsync(TableJson.Default.LobbyGameArray)
+                ?? throw new JsonException("Missing games list.");
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException($"The SageNet games endpoint returned invalid game-list data at {ex.Path ?? "$"}.", ex);
+        }
     }
 
     public async Task CreateGame(NewGame game)

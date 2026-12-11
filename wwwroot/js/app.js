@@ -9,7 +9,20 @@
     };
 };
 
+window.sageSignInFields = (form) => {
+    const fields = new FormData(form);
+    return [fields.get("username"), fields.get("password")];
+};
+
 window.sageDecks = {
+    openPage() {
+        const page = window.open(new URL("decks", document.baseURI), "_blank");
+        if (!page) return false;
+        // The same-origin window inherits the signed-in tab's session storage.
+        page.opener = null;
+        return true;
+    },
+
     list(owner) {
         const prefix = "SageStack.Decks/" + encodeURIComponent(owner) + "/";
         return Object.keys(localStorage)

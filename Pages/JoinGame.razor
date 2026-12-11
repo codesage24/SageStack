@@ -8,7 +8,7 @@
 <PageTitle>Join game | SageStack</PageTitle>
 
 <section class="workspace">
-    <h1>Game invitation</h1>
+    <h1>Game Invitation</h1>
 
     <AccountWorkspace Purpose="join this game">
         <div class="workspace-bar">
@@ -43,7 +43,10 @@
 
         try
         {
-            try { await Api.Join(id); }
+            try 
+            { 
+                await Api.Join(id); 
+            }
             catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict)
             {
                 // A player who already has a seat can reopen the same invitation.
@@ -52,15 +55,14 @@
 
             if (GameId == id) 
             {
-                Navigation.NavigateTo($"play/lobby/{id:D}", replace: true); 
+                Navigation.NavigateTo($"play/lobby/{id:D}", replace: true);
             }
         }
         catch (HttpRequestException ex)
         {
             error = ex.StatusCode switch
             {
-                System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Conflict =>
-                    "No seat is available. The lobby may be full, started, closed, or awaiting creation.",
+                System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Conflict => "No seat is available. The lobby may be full, started, closed, or awaiting creation.",
                 System.Net.HttpStatusCode.Unauthorized => "Sign in with SageNet to join this game.",
                 _ => "Could not reach the lobby. Please try again."
             };

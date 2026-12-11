@@ -1,0 +1,23 @@
+.lobby-sections {
+    display: grid;
+    gap: 1.5rem;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.lobby-sections header p {
+    margin-bottom: 0;
+}
+
+.lobby-sections > p,
+.lobby-sections .workspace-bar {
+    margin: 0;
+}
+
+.lobby-sections .workspace-bar {
+    gap: 0.85rem;
+}
+
+.workspace-bar label {
+    max-width: 100%;
+    min-width: 0;
+}

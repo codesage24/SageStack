@@ -1,6 +1,7 @@
 @implements IDisposable
 
 @inject SageNetSession Session
+@inject IJSRuntime JS
 
 <div class="account" @onkeydown="OnKeyDown">
     <button class="trigger" type="button" @onclick="Toggle" disabled="@(!ready || busy)"
@@ -9,18 +10,18 @@
     </button>
 
     <section id="account-menu" class="panel" hidden="@(!open)" aria-label="SageNet account">
-        @if (Session.AccessToken is null)
+        @if (open && Session.AccessToken is null)
         {
             <h2>Sign In</h2>
-            <form @onsubmit="SignIn" @onsubmit:preventDefault>
+            <form id="sage-sign-in" method="post" autocomplete="on" @ref="loginForm" @onsubmit="SignIn" @onsubmit:preventDefault>
                 <label for="sage-login">Email or username</label>
-                <input id="sage-login" autocomplete="username" required @bind="identifier" />
+                <input id="sage-login" name="username" type="text" autocapitalize="none" spellcheck="false" autocomplete="username" required @bind="identifier" />
                 <label for="sage-password">Password</label>
-                <input id="sage-password" type="password" autocomplete="current-password" required @bind="password" />
-                <button disabled="@busy">@(busy ? "Signing in…" : "Sign in")</button>
+                <input id="sage-password" name="password" type="password" autocomplete="current-password" required />
+                <button type="submit" disabled="@busy">@(busy ? "Signing in…" : "Sign in")</button>
             </form>
         }
-        else
+        else if (open)
         {
             <h2>Account</h2>
             <p>@Session.Account</p>
@@ -35,8 +36,8 @@
 
 @code {
     private bool ready, open, busy;
-    private string identifier = "", password = "", error;
-    private ElementReference trigger;
+    private string identifier = "", error;
+    private ElementReference trigger, loginForm;
     private Timer expiry;
 
     protected override async Task OnInitializedAsync()
@@ -59,7 +60,6 @@
     private void Toggle()
     {
         open = !open;
-        password = "";
         error = null;
     }
 
@@ -79,7 +79,9 @@
         error = null;
         try
         {
-            error = await Session.SignInAsync(identifier, password);
+            var fields = await JS.InvokeAsync<string[]>("sageSignInFields", loginForm);
+            identifier = fields[0];
+            error = await Session.SignInAsync(identifier, fields[1]);
             if (error is null)
             {
                 ScheduleExpiry();
@@ -90,7 +92,7 @@
         catch (OperationCanceledException) { error = "SageNet took too long to respond. Please try again."; }
         catch (System.Text.Json.JsonException) { error = "SageNet returned an unreadable response."; }
         catch (JSException) { error = "Allow tab storage to sign in."; }
-        finally { busy = false; password = ""; }
+        finally { busy = false; }
     }
 
     private async Task SignOut()

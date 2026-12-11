@@ -37,6 +37,7 @@ else
             if (disposed) return;
             await Api.CreateGame(new(id, $"{Session.AccountName}'s Game", format == "Commander" ? 4 : 2, format, notes, false));
             if (!disposed) Navigation.NavigateTo($"play/lobby/{id}", replace: true);
+            else await Api.Leave(id);
         }
         catch (HttpRequestException ex)
         {
