@@ -1,15 +1,26 @@
 @inherits WorkspacePanel
+
 @inject NavigationManager Navigation
 
 <div class="workspace-bar">
     <label>Search open games
         <input type="search" placeholder="Game name" @bind="search" @bind:event="oninput" />
     </label>
+
     <button disabled="@Busy" @onclick="() => Run()">Refresh</button>
     <a class="host-link" href="play/host">New game</a>
 </div>
-@if (Error is not null) { <p class="workspace-error" role="alert">@Error</p> }
-@if (Busy) { <p role="status">Updating lobby…</p> }
+
+@if (Error is not null) 
+{ 
+    <p class="workspace-error" role="alert">@Error</p> 
+}
+
+@if (Busy) 
+{ 
+    <p role="status">Updating lobby…</p> 
+}
+
 @if (Loaded)
 {
     @if (games.Any(g => g.Joined))
@@ -23,22 +34,33 @@
             </div>
         }
     }
+
     <h2>Open games</h2>
     @foreach (var game in OpenGames)
     {
         <div class="workspace-row" @key="game.Id">
-            <div><strong>@game.Name</strong><small>@game.Format · @game.Occupied / @game.Seats seats</small>@if (!string.IsNullOrWhiteSpace(game.Notes)) { <p>@game.Notes</p> }</div>
+            <div>
+                <strong>@game.Name</strong><small>@game.Format · @game.Occupied / @game.Seats seats</small>
+                @if (!string.IsNullOrWhiteSpace(game.Notes)) 
+                { 
+                    <p>@game.Notes</p> 
+                }
+            </div>
             <button disabled="@Busy" @onclick="() => Join(game.Id)">Join game</button>
         </div>
     }
-    @if (!OpenGames.Any()) { <p class="workspace-note">@(string.IsNullOrWhiteSpace(search) ? "No open games. Host one to get started." : "No open games match your search.")</p> }
+
+    @if (!OpenGames.Any()) 
+    {
+        <p class="workspace-note">@(string.IsNullOrWhiteSpace(search) ? "No open games. Host one to get started." : "No open games match your search.")</p>
+    }
 }
 
 @code {
     private LobbyGame[] games = [];
     private string search = "";
-    private IEnumerable<LobbyGame> OpenGames => games.Where(g => g.IsPublic && !g.Joined && !g.Started && g.Occupied < g.Seats &&
-        g.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase));
+    private IEnumerable<LobbyGame> OpenGames => games.Where(g => g.IsPublic && !g.Joined && !g.Started && g.Occupied < g.Seats && g.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase));
+
     private Task Join(Guid id) => Run(async () =>
     {
         await Api.Join(id);
