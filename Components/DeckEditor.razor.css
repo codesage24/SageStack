@@ -28,6 +28,21 @@
     background: var(--surface); box-shadow: 0 -1px 4px #0006;
 }
 .face img { display: block; width: 100%; height: 100%; }
+.board .face.game-changer {
+    box-shadow: -2px -2px 7px #fc578599, 2px -2px 7px #ffd65c99,
+        2px 2px 7px #54e9c799, -2px 2px 7px #9586ff99;
+}
+.face.game-changer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    padding: 3px;
+    border-radius: inherit;
+    background: linear-gradient(115deg, #ff598d, #ffce58, #7aea99, #52dafa, #9981ff, #ff71b6);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+}
 .fallback-name { position: absolute; top: .35rem; left: 1.6rem; right: .25rem; text-align: left; }
 .board .count {
     position: absolute; top: 0; left: 0; padding: .1rem .32rem .18rem;
@@ -63,3 +78,5 @@
 .card-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .card-preview form { position: absolute; top: 0; right: 0; z-index: 1; }
 .card-preview p { text-align: center; }
+.builder button.danger { color: var(--error); border-color: var(--error); background: var(--warning-bg); }
+.builder button.danger:hover { color: var(--warning-bg); background: var(--error); }

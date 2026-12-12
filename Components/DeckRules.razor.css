@@ -1,3 +1,5 @@
 .rules { margin-top: 1rem; padding: .75rem 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: .7rem; }
-.rules > button { text-align: left; }
+.rules header { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem .75rem; }
+.rules h2 { margin: 0; font-size: 1.1rem; }
+.rules header span { color: var(--muted); }
 .rules li + li { margin-top: .35rem; }

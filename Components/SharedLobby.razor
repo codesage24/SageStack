@@ -42,13 +42,12 @@
             @if (deckError is not null) { <p role="alert">@deckError</p> }
             else if (!MatchingDecks.Any()) { <p>No @room.Format decks saved in this browser.</p> }
         }
-        <div class="buttons">
-            @if (room.Host && !room.Started && room.Players.Length >= 2 && room.Players.All(p => p.Ready && p.DeckId.HasValue))
-            {
+        @if (room.Host && !room.Started && room.Players.Length >= 2 && room.Players.All(p => p.Ready && p.DeckId.HasValue))
+        {
+            <div class="buttons">
                 <button class="primary" disabled="@busy" @onclick="Start">Start game</button>
-            }
-            <button disabled="@busy" @onclick="Leave">@(room.Host ? "Close lobby and leave" : "Leave lobby")</button>
-        </div>
+            </div>
+        }
     </div>
 }
 else if (error is null) { <p role="status">Loading lobby…</p> }
@@ -264,18 +263,6 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
             exit = null;
             context.PreventNavigation();
             StateHasChanged();
-        }
-    }
-
-    private async Task Leave()
-    {
-        if (await ExitRoom())
-        {
-            ReturnToPlay();
-        }
-        else
-        {
-            exit = null;
         }
     }
 

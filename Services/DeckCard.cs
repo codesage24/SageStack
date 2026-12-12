@@ -4,7 +4,8 @@ using System.Text.RegularExpressions;
 namespace SageStack.Services;
 
 public record MtgCard(string Name, string Type, string FrontImage, [property: JsonPropertyName("uri")] string ScryfallUri = null,
-    Dictionary<string, string> Legalities = null, string[] ColorIdentity = null, string OracleText = null);
+    Dictionary<string, string> Legalities = null, string[] ColorIdentity = null, string OracleText = null,
+    [property: JsonPropertyName("game_changer")] bool GameChanger = false);
 internal record CardSearch(string Name);
 internal record CardResults(MtgCard[] Content);
 

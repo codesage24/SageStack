@@ -1,12 +1,25 @@
 .host-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; margin-top: 2rem; }
-.settings { margin: 0; min-width: 0; }
+.settings { margin: 0; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.settings > label, .settings > label > input { min-width: 0; }
+.settings > label:last-child { grid-column: 1 / -1; }
+@media (min-width: 48rem) {
+    .settings {
+        grid-template-columns: minmax(0, 1.5fr) minmax(9rem, 1fr) minmax(0, 1.25fr);
+        align-items: start;
+    }
+}
 .settings legend { font-weight: 700; padding-inline: .4rem; }
 .settings select { font: inherit; padding: .65rem; border: 1px solid var(--field-line); border-radius: .45rem; background: var(--surface); color: var(--ink); }
 .submit, .workspace-error { grid-column: 1 / -1; }
 
-.visibility label { display: flex; align-items: center; gap: .65rem; cursor: pointer; }
+.settings > label > input, .settings select { height: 2.75rem; }
+.visibility { display: grid; gap: .4rem; }
+.visibility label { cursor: pointer; }
+.visibility-control { display: flex; align-items: center; gap: .65rem; min-height: 2.75rem; }
+.visibility-control input { flex-shrink: 0; }
 .visibility input { appearance: none; width: 2.5rem; height: 1.4rem; padding: .13rem; margin: 0; border-radius: 1rem; background: var(--surface); cursor: pointer; }
 .visibility input::before { content: ""; display: block; width: 1rem; height: 1rem; background: var(--muted); border-radius: 50%; }
 .visibility input:checked { background: var(--violet); }
 .visibility input:checked::before { transform: translateX(1rem); background: var(--on-accent); }
 .visibility small { color: var(--muted); }
+.settings textarea { resize: none; }

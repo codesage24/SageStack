@@ -1,10 +1,12 @@
 @page "/play/lobby/{Id:guid}"
 @using SageStack.Components
+@inject NavigationManager Navigation
 <PageTitle>Game Lobby | SageStack</PageTitle>
 <section class="workspace">
-    <div class="lobby-heading"><h1>Game Lobby</h1><a href="play">Back to Play</a></div>
+    <div class="lobby-heading"><h1>Game Lobby</h1><a href="play" @onclick="Leave" @onclick:preventDefault>Leave</a></div>
     <AccountWorkspace Purpose="enter the lobby"><SharedLobby @key="Id" Id="Id" /></AccountWorkspace>
 </section>
 @code {
     [Parameter] public Guid Id { get; set; }
+    private void Leave() => Navigation.NavigateTo("play", replace: true);
 }

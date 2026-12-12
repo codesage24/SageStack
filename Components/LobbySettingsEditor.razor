@@ -9,8 +9,11 @@
             </select>
         </label>
         <div class="visibility">
-            <label><input type="checkbox" role="switch" checked="@Room.IsPublic" @onchange="e => Save(Settings with { IsPublic = (bool)e.Value })" aria-describedby="visibility-hint" /> Public game</label>
+            <label for="public-game">Public game</label>
+            <div class="visibility-control">
+            <input id="public-game" type="checkbox" role="switch" checked="@Room.IsPublic" @onchange="e => Save(Settings with { IsPublic = (bool)e.Value })" aria-describedby="visibility-hint" />
             <small id="visibility-hint">@(Room.IsPublic ? "Listed on Play while seats are open." : "Private. Share the invite link to let players join.")</small>
+            </div>
         </div>
         <label>Table notes (optional)<textarea rows="3" maxlength="500" @bind:get="Room.Notes" @bind:set="value => Save(Settings with { Notes = value })" placeholder="House rules or preferences for joining players"></textarea></label>
     </fieldset>

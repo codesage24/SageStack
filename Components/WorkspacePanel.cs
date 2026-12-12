@@ -20,8 +20,10 @@ public abstract class WorkspacePanel : ComponentBase
         {
             return;
         }
+
         Busy = true;
         Error = null;
+
         try
         {
             if (change is not null)

@@ -14,15 +14,15 @@
             <label>Game type<select value="@format" @onchange="ChangeFormat">
                 <option>Standard</option><option>Commander</option><option>Brawl</option>
             </select></label>
-            @if (Id.HasValue) { <button @onclick="() => deleting = true">Delete deck</button> }
+            @if (Id.HasValue) { <button class="danger" @onclick="() => deleting = true">Delete deck</button> }
         </div>
         @if (deleting)
         {
             <div class="confirm"><strong>Delete @editing.Name?</strong>
-                <button @onclick="Delete">Delete deck</button><button @onclick="() => deleting = false">Cancel</button>
+                <button class="danger" @onclick="Delete">Delete deck</button><button @onclick="() => deleting = false">Cancel</button>
             </div>
         }
-        <DeckRules Cards="cards" Format="format" />
+        <DeckRules Cards="cards" Format="@format" CardsResolved="UpdateGameChangers" />
         <div class="tools">
             <form @onsubmit="SubmitSearch" @onsubmit:preventDefault>
                 <label for="card-query">Card search</label>
@@ -69,8 +69,11 @@
                     @foreach (var card in group)
                     {
                         var expanded = selected == card;
+                        var gameChanger = gameChangers.Contains(card.Name);
                         <div class="entry @(expanded ? "expanded" : "")" @key="card.Name">
-                            <button type="button" class="face" aria-label="@card.Name" aria-expanded="@expanded"
+                            <button type="button" class="face @(gameChanger ? "game-changer" : null)"
+                                    aria-label="@(gameChanger ? $"{card.Name}, Game Changer" : card.Name)"
+                                    title="@(gameChanger ? "Game Changer" : null)" aria-expanded="@expanded"
                                     @onclick="() => selected = expanded ? null : card"
                                     @oncontextmenu="e => OpenActions(card, e)" @oncontextmenu:preventDefault>
                                 @if (card.FrontImage is not null) { <img loading="lazy" src="@card.FrontImage" alt="" /> }
@@ -128,6 +131,30 @@ else if (Loaded) { <p>This deck is unavailable for this account in this browser.
     private bool disposed;
     private PlayerDeck editing;
     private List<DeckCard> cards = [];
+    private readonly HashSet<string> gameChangers = new(StringComparer.OrdinalIgnoreCase);
+
+    private void UpdateGameChangers(IReadOnlyDictionary<string, MtgCard> catalog)
+    {
+        foreach (var (name, card) in catalog)
+        {
+            if (card is not null)
+            {
+                SetGameChanger(name, card.GameChanger);
+            }
+        }
+    }
+
+    private void SetGameChanger(string name, bool flagged)
+    {
+        if (flagged)
+        {
+            gameChangers.Add(name);
+        }
+        else
+        {
+            gameChangers.Remove(name);
+        }
+    }
     private DeckCard selected;
     private MtgCard[] results = [];
     private string name, format, query, paste, notice;
@@ -237,6 +264,10 @@ else if (Loaded) { <p>This deck is unavailable for this account in this browser.
             {
                 var match = matches.FirstOrDefault(c => string.Equals(c.Name, entry.Name, StringComparison.OrdinalIgnoreCase)
                     || c.Name.Split(" // ").Contains(entry.Name, StringComparer.OrdinalIgnoreCase));
+                if (match is not null)
+                {
+                    SetGameChanger(match.Name, match.GameChanger);
+                }
                 DeckCard.Merge(resolved, match is null ? entry :
                     entry with { Name = match.Name, Type = match.Type, FrontImage = match.FrontImage, ScryfallUri = match.ScryfallUri });
             }
@@ -319,6 +350,7 @@ else if (Loaded) { <p>This deck is unavailable for this account in this browser.
 
     private async Task Add(MtgCard card)
     {
+        SetGameChanger(card.Name, card.GameChanger);
         DeckCard.Merge(cards, new(card.Name, 1, card.Type, card.FrontImage, ScryfallUri: card.ScryfallUri));
         notice = null;
         ResetSearch();

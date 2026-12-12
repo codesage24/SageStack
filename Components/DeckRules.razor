@@ -1,122 +1,176 @@
 @inject SageStackApi Api
 
 <section class="rules">
-    <button type="button" aria-expanded="@expanded.ToString().ToLowerInvariant()" @onclick="Toggle">Deck rules · @Format · @Cards.Sum(c => (long)c.Quantity) cards</button>
-    @if (expanded)
+    <header><h2>Deck rules</h2><span>@Format · @CardCount / @RequiredSize cards@(RequiresCommander ? "" : " minimum")</span></header>
+    @{ var issues = Check().ToList(); }
+    @if (issues.Count > 0)
     {
-        var issues = Check().ToList();
-        @if (loading) { <p role="status">Checking card legality…</p> }
-        @if (lookupFailed) { <p>Card data unavailable. <button type="button" @onclick="Retry">Retry check</button></p> }
-        @if (issues.Count > 0)
-        {
-            <ul>@foreach (var issue in issues) { <li>@issue</li> }</ul>
-        }
-        else if (!loading && !lookupFailed) { <p>Passes the deck construction checks.</p> }
+        <ul>
+            @foreach (var issue in issues)
+            {
+                <li>@issue</li>
+            }
+        </ul>
+    }
+    else if (!checking && !lookupFailed)
+    {
+        <p>Passes the deck construction checks.</p>
+    }
+    @if (checking)
+    {
+        <p role="status">Checking card legality in @Format…</p>
+    }
+    else if (lookupFailed || Cards.Any(card => MissingRuleData(card.Name)))
+    {
+        <p>Card legality could not be verified. <button type="button" @onclick="Retry">Retry check</button></p>
     }
 </section>
 
 @code {
     [Parameter] public IReadOnlyList<DeckCard> Cards { get; set; } = [];
     [Parameter] public string Format { get; set; }
-    private readonly Dictionary<string, MtgCard> catalog = new(StringComparer.OrdinalIgnoreCase);
-    private bool expanded, loading, lookupFailed;
+    [Parameter] public EventCallback<IReadOnlyDictionary<string, MtgCard>> CardsResolved { get; set; }
 
-    private async Task Toggle()
-    {
-        expanded = !expanded;
-        await LoadMissing();
-    }
+    private bool RequiresCommander => Format is "Commander" or "Brawl";
+    private int RequiredSize => RequiresCommander ? 100 : 60;
+    private long CardCount => Cards.Sum(card => (long)card.Quantity);
+
+    private readonly Dictionary<string, MtgCard> catalog = new(StringComparer.OrdinalIgnoreCase);
+    private bool checking;
+    private bool lookupFailed;
+    private string FormatKey => Format.ToLowerInvariant();
+
+    private string Status(string name) =>
+        catalog.GetValueOrDefault(name)?.Legalities?.GetValueOrDefault(FormatKey);
+
+    private bool MissingRuleData(string name) => string.IsNullOrWhiteSpace(Status(name))
+        || (RequiresCommander && catalog.GetValueOrDefault(name)?.ColorIdentity is null);
 
     protected override Task OnParametersSetAsync() => LoadMissing();
 
-    private async Task Retry()
-    {
-        lookupFailed = false;
-        catalog.Clear();
-        await LoadMissing();
-    }
-
     private async Task LoadMissing()
     {
-        if (loading || lookupFailed) { return; }
-        loading = true;
+        if (checking || lookupFailed)
+        {
+            return;
+        }
+
+        checking = true;
         try
         {
-            while (expanded)
+            while (true)
             {
-                var names = Cards.Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Where(n => !catalog.ContainsKey(n)).Take(75).ToArray();
-                if (names.Length == 0) { break; }
+                var names = Cards.Select(card => card.Name).Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Where(name => !catalog.ContainsKey(name)).Take(75).ToArray();
+                if (names.Length == 0)
+                {
+                    break;
+                }
+
                 var matches = await Api.CardCollection(names);
                 foreach (var name in names)
                 {
-                    catalog[name] = matches.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)
-                        || c.Name.Split(" // ").Contains(name, StringComparer.OrdinalIgnoreCase));
+                    catalog[name] = matches.FirstOrDefault(card => string.Equals(card.Name, name, StringComparison.OrdinalIgnoreCase)
+                        || card.Name.Split(" // ").Contains(name, StringComparer.OrdinalIgnoreCase));
                 }
+                await CardsResolved.InvokeAsync(catalog);
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
         {
             lookupFailed = true;
         }
-        finally { loading = false; }
+        finally
+        {
+            checking = false;
+        }
+    }
+
+    private async Task Retry()
+    {
+        lookupFailed = false;
+        foreach (var name in catalog.Keys.Where(MissingRuleData).ToArray())
+        {
+            catalog.Remove(name);
+        }
+        await LoadMissing();
     }
 
     private IEnumerable<string> Check()
     {
-        bool singleton = Format is "Brawl" or "Commander";
-        long count = Cards.Sum(c => (long)c.Quantity);
-        if (singleton && count != 100) { yield return $"Include exactly 100 cards counting the commander. Current total is {count}."; }
-        if (!singleton && count < 60) { yield return $"Add {60 - count} more cards to reach 60."; }
-
-        var leaders = Cards.Where(c => c.Commander).ToArray();
-        var colors = new HashSet<string>();
-        bool colorsKnown = leaders.Length > 0;
-        if (singleton)
+        var count = CardCount;
+        if (count < RequiredSize || (RequiresCommander && count > RequiredSize))
         {
-            long assigned = leaders.Sum(c => (long)c.Quantity);
-            if (assigned == 0) { yield return "Assign a commander from a card’s context menu."; }
-            else if (assigned == 2 && leaders.Length == 2 && Format == "Commander")
+            var difference = Math.Abs(RequiredSize - count);
+            var action = count < RequiredSize ? "Add" : "Remove";
+            var target = RequiresCommander ? "exactly 100, including commanders" : "the minimum of 60";
+            yield return $"{action} {difference} {(difference == 1 ? "card" : "cards")} to reach {target}.";
+        }
+
+        HashSet<string> allowedColors = null;
+        if (RequiresCommander)
+        {
+            var identities = Cards.Where(card => card.Commander && card.Quantity > 0)
+                .Select(card => catalog.GetValueOrDefault(card.Name)?.ColorIdentity).ToArray();
+            if (identities.Length == 0)
             {
-                yield return "Verify that the two assigned commanders can be paired.";
+                yield return "Assign at least one commander from a card's context menu.";
             }
-            else if (assigned != 1) { yield return "Check the number of assigned commanders."; }
-            foreach (var leader in leaders)
+            else if (identities.All(identity => identity is not null))
             {
-                var data = catalog.GetValueOrDefault(leader.Name);
-                if (data?.ColorIdentity is null) { colorsKnown = false; }
-                else { colors.UnionWith(data.ColorIdentity); }
-                var type = data?.Type?.Split("//")[0] ?? "";
-                if (data is not null && !(type.Contains("Legendary") && type.Contains("Creature"))
-                    && !(Format == "Brawl" && type.Contains("Planeswalker"))
-                    && !(data.OracleText?.Contains("can be your commander", StringComparison.OrdinalIgnoreCase) ?? false))
+                allowedColors = identities.SelectMany(identity => identity).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            }
+        }
+
+        var limit = RequiresCommander ? 1 : 4;
+        foreach (var group in Cards.GroupBy(card => card.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            var status = Status(group.Key);
+            if (string.IsNullOrWhiteSpace(status))
+            {
+                if (catalog.ContainsKey(group.Key))
                 {
-                    yield return $"Verify that {leader.Name} is eligible to be your commander.";
+                    yield return $"{group.Key} has no verified legality in {Format}.";
                 }
             }
-        }
-
-        foreach (var group in Cards.GroupBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
-        {
-            var card = catalog.GetValueOrDefault(group.Key);
-            if (card?.Legalities is null || !card.Legalities.TryGetValue(Format.ToLowerInvariant(), out var status))
+            else if (!string.Equals(status, "legal", StringComparison.OrdinalIgnoreCase))
             {
-                if (!loading && !lookupFailed) { yield return $"Format legality unknown for {group.Key}."; }
+                yield return $"{group.Key} is {status.Replace('_', ' ')} in {Format}.";
+            }
+
+            var data = catalog.GetValueOrDefault(group.Key);
+            if (RequiresCommander && data is not null && data.ColorIdentity is null)
+            {
+                yield return $"Color identity is unknown for {group.Key}.";
+            }
+            else if (allowedColors is not null && data?.ColorIdentity is { } identity && !allowedColors.IsSupersetOf(identity))
+            {
+                var outside = identity.Where(color => !allowedColors.Contains(color));
+                yield return $"{group.Key} is outside the commander color identity ({string.Join(", ", outside)}).";
+            }
+
+            var copies = group.Sum(card => (long)card.Quantity);
+            if (copies <= limit || IsBasicLand(catalog.GetValueOrDefault(group.Key)?.Type) || group.Any(card => IsBasicLand(card.Type)))
+            {
                 continue;
             }
-            if (status != "legal") { yield return $"{group.Key}: {status.Replace('_', ' ')} in {Format}."; }
-            if (singleton && colorsKnown && card.ColorIdentity?.Except(colors).Any() == true)
+
+            if (group.All(card => string.IsNullOrWhiteSpace(card.Type)))
             {
-                yield return $"{group.Key} is outside the commander's color identity.";
+                yield return $"Missing card type for {group.Key}. Only basic lands may exceed the {limit}-copy limit.";
             }
-            var limit = singleton ? 1 : 4;
-            if (group.Sum(c => (long)c.Quantity) > limit && !(card.Type?.StartsWith("Basic ") ?? false))
+            else
             {
-                if (card.OracleText?.Contains("A deck can have any number", StringComparison.OrdinalIgnoreCase) == true) { continue; }
-                if (card.OracleText?.Contains("A deck can have up to", StringComparison.OrdinalIgnoreCase) == true)
-                { yield return $"Check the copy limit printed on {group.Key}."; }
-                else { yield return $"{group.Key} exceeds the {limit}-copy limit."; }
+                yield return $"{group.Key} has {copies} copies and exceeds the {limit}-copy limit.";
             }
         }
+    }
+
+    private static bool IsBasicLand(string typeLine)
+    {
+        var types = (typeLine ?? "").Split(["//", "—", "–", "-"], 2, StringSplitOptions.None)[0]
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return types.Contains("Basic", StringComparer.OrdinalIgnoreCase)
+            && types.Contains("Land", StringComparer.OrdinalIgnoreCase);
     }
 }

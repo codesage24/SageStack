@@ -1,6 +1,7 @@
 @implements IDisposable
 
 @inject SageNetSession Session
+@inject ToastService Toasts
 @inject IJSRuntime JS
 
 <div class="account" @onkeydown="OnKeyDown">
@@ -28,7 +29,13 @@
                     <label for="sage-confirm">Confirm password</label>
                     <input id="sage-confirm" name="confirm" type="password" autocomplete="new-password" required />
                 }
-                <button type="submit" disabled="@busy">@(registering ? "Create account" : "Sign in")</button>
+                <button type="submit" disabled="@busy">
+                    @if (busy)
+                    {
+                        <span class="spinner" aria-hidden="true"></span>
+                    }
+                    <span aria-live="polite">@(busy ? (registering ? "Creating account…" : "Signing in…") : (registering ? "Create account" : "Sign in"))</span>
+                </button>
                 <button type="button" class="switch-mode" disabled="@busy" @onclick="SwitchMode">@(registering ? "Back to sign in" : "Register")</button>
             </form>
         }
@@ -116,6 +123,7 @@
             {
                 ScheduleExpiry();
                 open = false;
+                Toasts.Show(registering ? "Account created. You're signed in." : "Signed in successfully.");
             }
         }
         catch (HttpRequestException) { error = "Could not reach SageNet. Please try again."; }
