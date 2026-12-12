@@ -7,7 +7,18 @@
 @inject NavigationManager Navigation
 
 <NavigationLock OnBeforeInternalNavigation="LeavingPage" />
-@if (room is not null)
+@if (room?.Started == true)
+{
+    <GameTable Players="room.Players" AccountId="@Session.AccountId" />
+    @if (departureNotice is not null || error is not null)
+    {
+        <div class="table-notices">
+            @if (departureNotice is not null) { <p role="status">@departureNotice</p> }
+            @if (error is not null) { <p class="workspace-error" role="alert">@error</p> }
+        </div>
+    }
+}
+else if (room is not null)
 {
     <div class="lobby-sections">
         <header>
@@ -19,15 +30,8 @@
             <LobbySettingsEditor Room="room" Busy="busy" OnSave="SaveSettings" />
             <LobbyInvite GameId="Id" />
         }
-        @if (room.Started)
-        {
-            <GameTable Players="room.Players" AccountId="@Session.AccountId" />
-        }
-        else
-        {
-            <SeatGrid Seats="room.Seats" Players="room.Players" Editable="room.Host"
-                      Busy="busy" OnChange="ChangeSeat" />
-        }
+        <SeatGrid Seats="room.Seats" Players="room.Players" Editable="room.Host"
+                  Busy="busy" OnChange="ChangeSeat" />
         @if (departureNotice is not null) { <p role="status">@departureNotice</p> }
         @if (!room.Started && Self is { } self)
         {
@@ -58,7 +62,7 @@
     </div>
 }
 else if (error is null) { <p role="status">Loading lobby…</p> }
-@if (error is not null) { <p class="workspace-error" role="alert">@error</p> }
+@if (room?.Started != true && error is not null) { <p class="workspace-error" role="alert">@error</p> }
 
 @code {
     [Parameter] public Guid Id { get; set; }
@@ -189,7 +193,16 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
     private Task Prepare(Guid? deck, string name, bool ready)
     {
         var input = new PlayerPreparation(room.Format, room.FormatVersion, deck, name, ready);
-        return Update(() => Api.Prepare(Id, input));
+        return Update(async () =>
+        {
+            var avatar = Self?.AvatarId;
+            try
+            {
+                avatar = await JS.InvokeAsync<string>("localStorage.getItem", TableArt.StorageKey(Session.AccountId ?? Session.Account, TableArtKind.Avatar));
+            }
+            catch (JSException) { /* Keep the room's avatar if storage is unavailable. */ }
+            await Api.Prepare(Id, input with { AvatarId = avatar });
+        });
     }
     private Task ChangeSeat(SeatChange change) => Update(() => Api.ChangeSeat(Id, change));
     private Task Start() => Update(() => Api.Start(Id));

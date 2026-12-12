@@ -63,7 +63,9 @@
         box-shadow: inset 0 -2px var(--violet);
     }
 
-@media (max-width: 580px) {
+.scenario-menu { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: .45rem; padding: .4rem; }
+
+@media (max-width: 800px) {
     .nav-inner {
         flex-wrap: wrap;
         gap: .5rem 1rem;

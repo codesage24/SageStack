@@ -1,15 +1,19 @@
 @inject IJSRuntime JS
 @inject SageStackApi Api
 
-<section class="game-table" aria-label="Player zones" style="--zone-count: @Players.Length">
+<section class="game-table" aria-label="Player zones">
     @foreach (var row in Players.Chunk(Players.Length <= 2 ? 1 : 2))
     {
         <div class="table-row" style="--players: @row.Length">
             @foreach (var player in row)
             {
                 var ownZone = player.Id == AccountId;
-                <section @key="player.Id" class="zone @(ownZone ? "own-zone" : null)" style="@(ownZone ? background : null)" aria-label="@($"{player.Name}'s zone")">
-                    <h3>@player.Name@if (ownZone) { <small> (you)</small> }</h3>
+                var mat = ownZone ? selectedMat ?? defaultMat : defaultMat;
+                <section @key="player.Id" class="zone @(ownZone ? "own-zone" : null)" style="@(mat is null ? null : $"--playmat: url('{mat.Image}')")" aria-label="@($"{player.Name}'s zone")">
+                    <div class="player-badge">
+                        <img src="@(avatars.GetValueOrDefault(player.AvatarId ?? "") ?? "images/default-avatar.png")" alt="" />
+                        <h3>@player.Name@if (ownZone) { <small> (you)</small> }</h3>
+                    </div>
                     <span>@player.DeckName</span>
                 </section>
             }
@@ -21,26 +25,55 @@
     [Parameter, EditorRequired] public SeatedPlayer[] Players { get; set; } = [];
     [Parameter] public string AccountId { get; set; }
     private string loadedAccount;
-    private string background;
+    private TableArt[] designs = [];
+    private TableArt defaultMat, selectedMat;
+
+    private Dictionary<string, string> avatars = [];
+
+    protected override Task OnInitializedAsync() => Task.WhenAll(LoadPlaymats(), LoadAvatars());
+
+    private async Task LoadAvatars()
+    {
+        try
+        {
+            avatars = (await Api.Avatars()).ToDictionary(art => art.Id, art => art.Image);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            // Keep the default silhouette when the portrait catalog is unavailable.
+        }
+    }
+
+    private async Task LoadPlaymats()
+    {
+        try
+        {
+            designs = await Api.Playmats();
+            defaultMat = TableArt.SelectedPlaymat(designs, null);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            // The table remains usable when artwork is unavailable.
+        }
+    }
 
     protected override async Task OnParametersSetAsync()
     {
         if (AccountId == loadedAccount) { return; }
         var account = loadedAccount = AccountId;
-        background = null;
+        selectedMat = null;
         if (account is null) { return; }
         try
         {
             var id = await JS.InvokeAsync<string>("localStorage.getItem", TableArt.StorageKey(account));
-            var mat = TableArt.SelectedPlaymat(await Api.Playmats(), id);
-            if (account == AccountId && mat is not null)
+            if (account == AccountId)
             {
-                background = $"background: linear-gradient(to bottom, #131321db, transparent 5rem), url('{mat.Image}') center / cover; color: white;";
+                selectedMat = TableArt.SelectedPlaymat(designs, id);
             }
         }
-        catch (Exception ex) when (ex is JSException or HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        catch (JSException)
         {
-            // A missing playmat should not interrupt the game.
+            // Use the default mat if browser storage is unavailable.
         }
     }
 }

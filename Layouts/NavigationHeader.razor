@@ -1,4 +1,6 @@
 @inject IJSRuntime JS
+@inject Microsoft.AspNetCore.Components.WebAssembly.Hosting.IWebAssemblyHostEnvironment HostEnvironment
+@inject NavigationManager Navigation
 <header class="masthead">
     <nav class="shell nav-inner" aria-label="Main navigation">
         <a href="" class="brand" aria-label="SageStack home">
@@ -11,6 +13,14 @@
             <NavLink class="section-link" href="playmats">Playmats</NavLink>
             <NavLink class="section-link" href="card-backs">Card Backs</NavLink>
             <NavLink class="section-link" href="avatars">Avatars</NavLink>
+            @if (TableScenarios.Enabled(HostEnvironment))
+            {
+                <select @key="scenarioMenuVersion" class="scenario-menu" aria-label="Test tables" @onchange="OpenScenario">
+                    <option value="">Test tables</option>
+                    <option value="2">2 players</option>
+                    <option value="4">4 players</option>
+                </select>
+            }
         </div>
 
         <div class="nav-account">
@@ -24,5 +34,15 @@
 </header>
 
 @code {
+    private int scenarioMenuVersion;
+    private void OpenScenario(ChangeEventArgs args)
+    {
+        if (args.Value is string count && count is "2" or "4")
+        {
+            scenarioMenuVersion++;
+            Navigation.NavigateTo($"test/table/{count}");
+        }
+    }
+
     private async Task ToggleTheme() => await JS.InvokeVoidAsync("toggleSageTheme");
 }

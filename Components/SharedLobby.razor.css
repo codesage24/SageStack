@@ -21,3 +21,4 @@
     max-width: 100%;
     min-width: 0;
 }
+.table-notices { position: absolute; inset: auto 1rem 1rem; width: fit-content; max-width: calc(100% - 2rem); background: var(--panel); padding: 0 1rem; border-radius: .45rem; }

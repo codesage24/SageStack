@@ -1,9 +1,8 @@
 .game-table {
     display: flex;
     flex-direction: column;
-    height: max(60dvh, calc(var(--zone-count) * 6rem));
-    border: 1px solid var(--line);
-    border-radius: .85rem;
+    position: absolute;
+    inset: 0;
     overflow: hidden;
     background: var(--panel);
 }
@@ -26,6 +25,14 @@
 .own-zone { box-shadow: inset 0 0 0 2px var(--violet); }
 .zone h3, .zone span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zone h3 { margin: 0; font-size: 1rem; }
+.player-badge { display: flex; align-items: center; gap: .5rem; max-width: 100%; width: fit-content; }
+.player-badge img { flex: none; width: 4rem; height: 4rem; border-radius: 50%; object-fit: cover; }
+.player-badge h3 { min-width: 0; padding: .1rem .45rem; color: white; border-radius: .3rem; background: rgb(15 12 24 / 85%); }
 .zone span { display: block; color: var(--muted); font-size: .875rem; }
 .zone small { color: var(--violet); }
-.own-zone[style] span, .own-zone[style] small { color: white; text-shadow: 0 1px 3px #111; }
+.zone[style] {
+    background: linear-gradient(to bottom, #131321db, transparent 5rem) top / 100% 5rem no-repeat,
+                var(--playmat) center / 100% 100% no-repeat, #131321;
+    color: white;
+}
+.zone[style] span, .zone[style] small { color: white; text-shadow: 0 1px 3px #111; }

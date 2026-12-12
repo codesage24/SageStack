@@ -1,0 +1,23 @@
+@page "/test/table/{Count:int}"
+@using SageStack.Components
+@inject Microsoft.AspNetCore.Components.WebAssembly.Hosting.IWebAssemblyHostEnvironment HostEnvironment
+
+@if (players.Length > 0)
+{
+    <PageTitle>@Count-player test table | SageStack</PageTitle>
+    <GameTable Players="players" AccountId="@players[0].Id" />
+}
+else
+{
+    <PageTitle>Not found | SageStack</PageTitle>
+    <h1>Page not found</h1>
+    <a href="play">Back to Play</a>
+}
+
+@code {
+    [Parameter] public int Count { get; set; }
+    private SeatedPlayer[] players = [];
+
+    protected override void OnParametersSet() =>
+        players = TableScenarios.Enabled(HostEnvironment) ? TableScenarios.Players(Count) : [];
+}

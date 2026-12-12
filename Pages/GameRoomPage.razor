@@ -2,8 +2,11 @@
 @using SageStack.Components
 @inject NavigationManager Navigation
 <PageTitle>@Heading | SageStack</PageTitle>
-<section class="workspace">
-    <div class="lobby-heading"><h1>@Heading</h1><a href="play" @onclick="Leave" @onclick:preventDefault>Leave</a></div>
+<section class="@(startedRoom == Id ? null : "workspace")">
+    @if (startedRoom != Id)
+    {
+        <div class="lobby-heading"><h1>@Heading</h1><a href="play" @onclick="Leave" @onclick:preventDefault>Leave</a></div>
+    }
     <AccountWorkspace Purpose="enter the lobby"><SharedLobby @key="Id" Id="Id" OnStarted="() => startedRoom = Id" /></AccountWorkspace>
 </section>
 @code {
