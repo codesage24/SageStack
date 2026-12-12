@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace SageStack.Services;
 
-public record PlayerDeck(Guid Id, string Name, string Cards, int Revision, string Format = "Free", DeckCard[] Entries = null);
+public record PlayerDeck(Guid Id, string Name, string Cards, int Revision, string Format = "Standard", DeckCard[] Entries = null);
 
 public sealed class LocalDeckStore(IJSRuntime js, SageNetSession session)
 {
@@ -17,6 +17,7 @@ public sealed class LocalDeckStore(IJSRuntime js, SageNetSession session)
             var rows = await js.InvokeAsync<string[]>("sageDecks.list", Owner());
 
             return [.. rows.Select(row => JsonSerializer.Deserialize(row, TableJson.Default.PlayerDeck) ?? throw new DeckStorageException("A saved deck could not be read."))
+                .Select(deck => deck.Format is null or "Free" ? deck with { Format = "Standard" } : deck)
                 .OrderBy(deck => deck.Name, StringComparer.OrdinalIgnoreCase).ThenBy(deck => deck.Id)];
         }
         catch (JsonException)

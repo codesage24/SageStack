@@ -72,7 +72,13 @@ public sealed class SageNetSession(HttpClient http, IConfiguration configuration
         await SignOutAsync();
     }
 
-    public async Task<string> SignInAsync(string identifier, string password)
+    public Task<string> SignInAsync(string identifier, string password) =>
+        AuthenticateAsync(identifier.Trim(), JsonContent.Create(new SageNetLogin(identifier.Trim(), password), SessionJson.Default.SageNetLogin), false);
+
+    public Task<string> RegisterAsync(string username, string email, string password) =>
+        AuthenticateAsync(username.Trim(), JsonContent.Create(new Registration(username.Trim(), email.Trim(), password), SessionJson.Default.Registration), true);
+
+    private async Task<string> AuthenticateAsync(string identifier, JsonContent content, bool register)
     {
         var root = configuration["SageNet:BaseUrl"];
 
@@ -81,12 +87,19 @@ public sealed class SageNetSession(HttpClient http, IConfiguration configuration
             return "The SageNet sign-in address is unavailable.";
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(address, "api/auth/login"));
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(address, register ? "api/auth/register" : "api/auth/login")) { Content = content };
         request.SetBrowserRequestCredentials(BrowserRequestCredentials.Omit);
-        var login = new SageNetLogin(identifier.Trim(), password);
-        request.Content = JsonContent.Create(login, SessionJson.Default.SageNetLogin);
         using var response = await http.SendAsync(request);
         
+        if (register && response.StatusCode == HttpStatusCode.Conflict)
+        {
+            return "An account with this email already exists.";
+        }
+        if (register && response.StatusCode == HttpStatusCode.BadRequest)
+        {
+            var reason = (await response.Content.ReadAsStringAsync()).Trim('"');
+            return reason == "That username is already taken." ? reason : "Check your username, email and password (at least 8 characters).";
+        }
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
             return "Check your email or username and password.";
@@ -97,7 +110,7 @@ public sealed class SageNetSession(HttpClient http, IConfiguration configuration
         }
 
         var result = await response.Content.ReadFromJsonAsync(SessionJson.Default.LoginResponse);
-        var next = new SessionTicket(login.EmailOrUsername, result?.AccessToken, result?.ExpiresUtc ?? default);
+        var next = new SessionTicket(identifier, result?.AccessToken, result?.ExpiresUtc ?? default);
         if (!IsCurrent(next))
         {
             return "SageNet returned an invalid session.";
@@ -124,12 +137,14 @@ public sealed class SageNetSession(HttpClient http, IConfiguration configuration
 
 internal record SageNetLogin(string EmailOrUsername, string Password);
 
+internal record Registration(string Username, string Email, string Password);
 internal record LoginResponse(string AccessToken, DateTimeOffset ExpiresUtc);
 
 internal record SessionTicket(string Account, string AccessToken, DateTimeOffset ExpiresUtc);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(SageNetLogin))]
+[JsonSerializable(typeof(Registration))]
 [JsonSerializable(typeof(LoginResponse))]
 [JsonSerializable(typeof(SessionTicket))]
 internal partial class SessionJson : JsonSerializerContext { }

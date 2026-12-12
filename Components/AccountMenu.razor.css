@@ -8,6 +8,7 @@ form { display: grid; gap: .5rem; }
 label { font-size: .9rem; font-weight: 600; }
 input { width: 100%; font: inherit; padding: .6rem; border-radius: .35rem; border: 1px solid #918998; margin-bottom: .4rem; }
 .panel button { background: var(--violet); color: var(--on-accent); border: 0; }
+.panel .switch-mode { background: var(--on-accent); color: var(--violet); box-shadow: inset 0 0 0 1px currentColor; }
 button:disabled { opacity: .65; cursor: wait; }
 p { overflow-wrap: anywhere; }
 .error { color: var(--error); font-size: .92rem; }

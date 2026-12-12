@@ -33,7 +33,7 @@ else
             try
             {
                 var saved = await JS.InvokeAsync<string>("localStorage.getItem", key + "format");
-                if (saved is "Standard" or "Commander" or "Brawl" or "Free")
+                if (saved is "Standard" or "Commander" or "Brawl")
                 {
                     format = saved;
                 }

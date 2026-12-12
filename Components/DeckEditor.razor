@@ -12,7 +12,7 @@
         <div class="settings">
             <label>Deck name<input maxlength="100" @bind="name" @bind:after="SaveName" /></label>
             <label>Game type<select value="@format" @onchange="ChangeFormat">
-                <option>Standard</option><option>Commander</option><option>Brawl</option><option>Free</option>
+                <option>Standard</option><option>Commander</option><option>Brawl</option>
             </select></label>
             @if (Id.HasValue) { <button @onclick="() => deleting = true">Delete deck</button> }
         </div>
@@ -22,6 +22,7 @@
                 <button @onclick="Delete">Delete deck</button><button @onclick="() => deleting = false">Cancel</button>
             </div>
         }
+        <DeckRules Cards="cards" Format="format" />
         <div class="tools">
             <form @onsubmit="SubmitSearch" @onsubmit:preventDefault>
                 <label for="card-query">Card search</label>
@@ -95,7 +96,7 @@
                 <a href="@actionCard.ScryfallLink" target="_blank" rel="noopener noreferrer"
                    aria-label="@($"View {actionCard.Name} on Scryfall (opens in a new tab or window)")">Scryfall</a>
             }
-            @if (format == "Commander")
+            @if (UsesCommander)
             {
                 <hr />
                 <button @onclick="() => ApplyAction(0)">@(actionCard?.Commander == true ? "Return to type" : "Assign commander")</button>
@@ -195,7 +196,8 @@ else if (Loaded) { <p>This deck is unavailable for this account in this browser.
         }
         await save;
     }
-    private IEnumerable<string> Categories => (format == "Commander" ? new[] { "Commander" } : Array.Empty<string>())
+    private bool UsesCommander => format is "Commander" or "Brawl";
+    private IEnumerable<string> Categories => (UsesCommander ? new[] { "Commander" } : Array.Empty<string>())
         .Union(cards.Select(c => c.Category).Distinct().Order());
 
     protected override async Task Load()
@@ -211,7 +213,7 @@ else if (Loaded) { <p>This deck is unavailable for this account in this browser.
             return;
         }
         name = editing.Name;
-        format = editing.Format ?? "Free";
+        format = editing.Format;
         if (editing.Entries is not null) { cards = [.. editing.Entries]; return; }
         try
         {
@@ -378,7 +380,7 @@ else if (Loaded) { <p>This deck is unavailable for this account in this browser.
     private async Task ChangeFormat(ChangeEventArgs args)
     {
         format = args.Value.ToString();
-        foreach (var card in cards.Where(c => c.Commander && format != "Commander").ToArray())
+        foreach (var card in cards.Where(c => c.Commander && !UsesCommander).ToArray())
         {
             DeckCard.Merge(cards, card with { Commander = false });
             cards.Remove(card);

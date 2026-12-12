@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace SageStack.Services;
 
-public record LobbyGame(Guid Id, string Name, int Seats, int Occupied, bool Joined, bool Host, bool Started, string Format = "Free", string Notes = "", bool IsPublic = false);
+public record LobbyGame(Guid Id, string Name, int Seats, int Occupied, bool Joined, bool Host, bool Started, string Format = "Commander", string Notes = "", bool IsPublic = false);
 public record NewGame(Guid Id, string Name, int Seats, string Format, string Notes, bool IsPublic);
 public record SeatedPlayer(string Id, string Name, Guid? DeckId = null, string DeckName = "", bool Ready = false);
 public record GameRoom(string Name, int Seats, string Format, bool Started, bool Host, SeatedPlayer[] Players, string Notes, bool IsPublic, int FormatVersion);

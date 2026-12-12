@@ -1,0 +1,122 @@
+@inject SageStackApi Api
+
+<section class="rules">
+    <button type="button" aria-expanded="@expanded.ToString().ToLowerInvariant()" @onclick="Toggle">Deck rules · @Format · @Cards.Sum(c => (long)c.Quantity) cards</button>
+    @if (expanded)
+    {
+        var issues = Check().ToList();
+        @if (loading) { <p role="status">Checking card legality…</p> }
+        @if (lookupFailed) { <p>Card data unavailable. <button type="button" @onclick="Retry">Retry check</button></p> }
+        @if (issues.Count > 0)
+        {
+            <ul>@foreach (var issue in issues) { <li>@issue</li> }</ul>
+        }
+        else if (!loading && !lookupFailed) { <p>Passes the deck construction checks.</p> }
+    }
+</section>
+
+@code {
+    [Parameter] public IReadOnlyList<DeckCard> Cards { get; set; } = [];
+    [Parameter] public string Format { get; set; }
+    private readonly Dictionary<string, MtgCard> catalog = new(StringComparer.OrdinalIgnoreCase);
+    private bool expanded, loading, lookupFailed;
+
+    private async Task Toggle()
+    {
+        expanded = !expanded;
+        await LoadMissing();
+    }
+
+    protected override Task OnParametersSetAsync() => LoadMissing();
+
+    private async Task Retry()
+    {
+        lookupFailed = false;
+        catalog.Clear();
+        await LoadMissing();
+    }
+
+    private async Task LoadMissing()
+    {
+        if (loading || lookupFailed) { return; }
+        loading = true;
+        try
+        {
+            while (expanded)
+            {
+                var names = Cards.Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Where(n => !catalog.ContainsKey(n)).Take(75).ToArray();
+                if (names.Length == 0) { break; }
+                var matches = await Api.CardCollection(names);
+                foreach (var name in names)
+                {
+                    catalog[name] = matches.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)
+                        || c.Name.Split(" // ").Contains(name, StringComparer.OrdinalIgnoreCase));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            lookupFailed = true;
+        }
+        finally { loading = false; }
+    }
+
+    private IEnumerable<string> Check()
+    {
+        bool singleton = Format is "Brawl" or "Commander";
+        long count = Cards.Sum(c => (long)c.Quantity);
+        if (singleton && count != 100) { yield return $"Include exactly 100 cards counting the commander. Current total is {count}."; }
+        if (!singleton && count < 60) { yield return $"Add {60 - count} more cards to reach 60."; }
+
+        var leaders = Cards.Where(c => c.Commander).ToArray();
+        var colors = new HashSet<string>();
+        bool colorsKnown = leaders.Length > 0;
+        if (singleton)
+        {
+            long assigned = leaders.Sum(c => (long)c.Quantity);
+            if (assigned == 0) { yield return "Assign a commander from a card’s context menu."; }
+            else if (assigned == 2 && leaders.Length == 2 && Format == "Commander")
+            {
+                yield return "Verify that the two assigned commanders can be paired.";
+            }
+            else if (assigned != 1) { yield return "Check the number of assigned commanders."; }
+            foreach (var leader in leaders)
+            {
+                var data = catalog.GetValueOrDefault(leader.Name);
+                if (data?.ColorIdentity is null) { colorsKnown = false; }
+                else { colors.UnionWith(data.ColorIdentity); }
+                var type = data?.Type?.Split("//")[0] ?? "";
+                if (data is not null && !(type.Contains("Legendary") && type.Contains("Creature"))
+                    && !(Format == "Brawl" && type.Contains("Planeswalker"))
+                    && !(data.OracleText?.Contains("can be your commander", StringComparison.OrdinalIgnoreCase) ?? false))
+                {
+                    yield return $"Verify that {leader.Name} is eligible to be your commander.";
+                }
+            }
+        }
+
+        foreach (var group in Cards.GroupBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            var card = catalog.GetValueOrDefault(group.Key);
+            if (card?.Legalities is null || !card.Legalities.TryGetValue(Format.ToLowerInvariant(), out var status))
+            {
+                if (!loading && !lookupFailed) { yield return $"Format legality unknown for {group.Key}."; }
+                continue;
+            }
+            if (status != "legal") { yield return $"{group.Key}: {status.Replace('_', ' ')} in {Format}."; }
+            if (singleton && colorsKnown && card.ColorIdentity?.Except(colors).Any() == true)
+            {
+                yield return $"{group.Key} is outside the commander's color identity.";
+            }
+            var limit = singleton ? 1 : 4;
+            if (group.Sum(c => (long)c.Quantity) > limit && !(card.Type?.StartsWith("Basic ") ?? false))
+            {
+                if (card.OracleText?.Contains("A deck can have any number", StringComparison.OrdinalIgnoreCase) == true) { continue; }
+                if (card.OracleText?.Contains("A deck can have up to", StringComparison.OrdinalIgnoreCase) == true)
+                { yield return $"Check the copy limit printed on {group.Key}."; }
+                else { yield return $"{group.Key} exceeds the {limit}-copy limit."; }
+            }
+        }
+    }
+}

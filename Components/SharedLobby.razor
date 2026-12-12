@@ -61,7 +61,7 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
     private string deckError;
     private bool loadingDecks;
     private int pickerVersion;
-    private IEnumerable<PlayerDeck> MatchingDecks => decks.Where(d => (d.Format ?? "Free") == room.Format);
+    private IEnumerable<PlayerDeck> MatchingDecks => decks.Where(d => d.Format == room.Format);
     private SeatedPlayer Self => room.Players.FirstOrDefault(p => p.Id == Session.AccountId);
     private string error;
     private string departureNotice;

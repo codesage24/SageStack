@@ -12,13 +12,24 @@
     <section id="account-menu" class="panel" hidden="@(!open)" aria-label="SageNet account">
         @if (open && Session.AccessToken is null)
         {
-            <h2>Sign In</h2>
-            <form id="sage-sign-in" method="post" autocomplete="on" @ref="loginForm" @onsubmit="SignIn" @onsubmit:preventDefault>
-                <label for="sage-login">Email or username</label>
-                <input id="sage-login" name="username" type="text" autocapitalize="none" spellcheck="false" autocomplete="username" required @bind="identifier" />
+            <h2>@(registering ? "Create account" : "Sign in")</h2>
+            <form @key="registering" id="@(registering ? "sage-register" : "sage-sign-in")" method="post" autocomplete="on" @ref="loginForm" @onsubmit="SignIn" @onsubmit:preventDefault>
+                <label for="sage-login">@(registering ? "Username" : "Email or username")</label>
+                <input id="sage-login" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="@(registering ? "50" : null)" pattern="@(registering ? "[^@]+" : null)" @bind="identifier" />
+                @if (registering)
+                {
+                    <label for="sage-email">Email</label>
+                    <input id="sage-email" name="email" type="email" autocomplete="email" required />
+                }
                 <label for="sage-password">Password</label>
-                <input id="sage-password" name="password" type="password" autocomplete="current-password" required />
-                <button type="submit" disabled="@busy">@(busy ? "Signing in…" : "Sign in")</button>
+                <input id="sage-password" name="password" type="password" autocomplete="@(registering ? "new-password" : "current-password")" minlength="@(registering ? "8" : null)" required />
+                @if (registering)
+                {
+                    <label for="sage-confirm">Confirm password</label>
+                    <input id="sage-confirm" name="confirm" type="password" autocomplete="new-password" required />
+                }
+                <button type="submit" disabled="@busy">@(registering ? "Create account" : "Sign in")</button>
+                <button type="button" class="switch-mode" disabled="@busy" @onclick="SwitchMode">@(registering ? "Back to sign in" : "Register")</button>
             </form>
         }
         else if (open)
@@ -35,7 +46,7 @@
 </div>
 
 @code {
-    private bool ready, open, busy;
+    private bool ready, open, busy, registering;
     private string identifier = "", error;
     private ElementReference trigger, loginForm;
     private Timer expiry;
@@ -63,6 +74,13 @@
     private void Toggle()
     {
         open = !open;
+        registering = false;
+        error = null;
+    }
+
+    private void SwitchMode()
+    {
+        registering = !registering;
         error = null;
     }
 
@@ -88,7 +106,12 @@
             await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/AccountMenu.razor.js");
             var fields = await module.InvokeAsync<string[]>("signInFields", loginForm);
             identifier = fields[0];
-            error = await Session.SignInAsync(identifier, fields[1]);
+            if (registering && fields[1] != fields[3])
+            {
+                error = "Passwords must match.";
+                return;
+            }
+            error = registering ? await Session.RegisterAsync(identifier, fields[2], fields[1]) : await Session.SignInAsync(identifier, fields[1]);
             if (error is null)
             {
                 ScheduleExpiry();
