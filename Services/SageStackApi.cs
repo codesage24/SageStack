@@ -25,7 +25,7 @@ public record SeatChange(int Seats, int Number, string Occupant);
 [JsonSerializable(typeof(MtgCard[]))]
 [JsonSerializable(typeof(CardSearch))]
 [JsonSerializable(typeof(CardResults))]
-[JsonSerializable(typeof(PlaymatFolder))]
+[JsonSerializable(typeof(ContentFolder))]
 internal partial class TableJson : JsonSerializerContext { }
 
 public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNetSession session)
@@ -48,13 +48,17 @@ public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNet
             .WithAutomaticReconnect()
             .Build();
 
-    public async Task<Playmat[]> Playmats()
+    public Task<TableArt[]> Playmats() => LoadTableArt("1NqufnWR2PxQxAEaZ7OdHy-Azm2MMqPvn");
+
+    public Task<TableArt[]> CardBacks() => LoadTableArt("1EOnPzp6qudGKmZOKK01CjHrUyPZsQ3xB");
+
+    private async Task<TableArt[]> LoadTableArt(string folderId)
     {
         var server = ServerAddress();
-        var folder = await http.GetFromJsonAsync(new Uri(server, "api/content/folders/1NqufnWR2PxQxAEaZ7OdHy-Azm2MMqPvn"), TableJson.Default.PlaymatFolder)
-            ?? throw new JsonException("Missing playmat folder.");
+        var folder = await http.GetFromJsonAsync(new Uri(server, $"api/content/folders/{folderId}"), TableJson.Default.ContentFolder)
+            ?? throw new JsonException("Missing content folder.");
         return folder.Images().DistinctBy(file => file.Id)
-            .Select(file => new Playmat(file.Id, Path.GetFileNameWithoutExtension(file.Name),
+            .Select(file => new TableArt(file.Id, Path.GetFileNameWithoutExtension(file.Name),
                 new Uri(server, $"api/content/images/{Uri.EscapeDataString(file.Id)}").AbsoluteUri))
             .ToArray();
     }

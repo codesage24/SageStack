@@ -31,9 +31,9 @@
         if (account is null) { return; }
         try
         {
-            var id = await JS.InvokeAsync<string>("localStorage.getItem", Playmat.StorageKey(account));
+            var id = await JS.InvokeAsync<string>("localStorage.getItem", TableArt.StorageKey(account));
             if (string.IsNullOrEmpty(id)) { return; }
-            var mat = Playmat.Find(await Api.Playmats(), id);
+            var mat = TableArt.Find(await Api.Playmats(), id);
             if (account == AccountId && mat is not null)
             {
                 background = $"background: linear-gradient(to bottom, #131321db, transparent 5rem), url('{mat.Image}') center / cover; color: white;";

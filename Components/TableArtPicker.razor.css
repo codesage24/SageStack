@@ -6,3 +6,6 @@
 .plain { background: var(--surface); }
 .caption { display: flex; align-items: center; gap: .55rem; padding: .75rem; }
 .caption input { width: 1rem; margin: 0; accent-color: var(--violet); }
+
+.choices.portrait { grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr)); }
+.portrait img, .portrait .plain { aspect-ratio: 5 / 7; object-fit: contain; background: var(--surface); }

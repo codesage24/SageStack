@@ -1,15 +1,15 @@
 namespace SageStack.Services;
 
-public sealed record Playmat(string Id, string Name, string Image)
+public sealed record TableArt(string Id, string Name, string Image)
 {
-    public static Playmat Find(Playmat[] designs, string id) =>
+    public static TableArt Find(TableArt[] designs, string id) =>
         Array.Find(designs, mat => mat.Id == id) ??
         Array.Find(designs, mat => string.Equals(mat.Name.Replace(' ', '-'), id, StringComparison.OrdinalIgnoreCase));
-    public static string StorageKey(string account) => $"SageStack.Playmat/{Uri.EscapeDataString(account)}";
+    public static string StorageKey(string account, bool cardBack = false) => $"SageStack.{(cardBack ? "CardBack" : "Playmat")}/{Uri.EscapeDataString(account)}";
 }
 
 internal record ContentImage(string Id, string Name, int Type);
-internal record PlaymatFolder(ContentImage[] Files, PlaymatFolder[] Folders)
+internal record ContentFolder(ContentImage[] Files, ContentFolder[] Folders)
 {
     public IEnumerable<ContentImage> Images() =>
         Files.Where(file => file.Type == 1 || (file.Type == 0 && Path.GetExtension(file.Name)?.ToLowerInvariant()
