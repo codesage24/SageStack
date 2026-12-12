@@ -1,0 +1,2 @@
+figure { display: flex; align-items: center; gap: 1rem; margin: 0; }
+.avatar { display: grid; place-items: center; width: 5rem; aspect-ratio: 1; border-radius: 50%; background: var(--violet); color: var(--on-accent); font-size: 2rem; font-weight: 700; }

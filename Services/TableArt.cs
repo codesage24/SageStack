@@ -1,5 +1,7 @@
 namespace SageStack.Services;
 
+public enum TableArtKind { Playmat, CardBack, Avatar }
+
 public sealed record TableArt(string Id, string Name, string Image)
 {
     public bool IsDefaultPlaymat => string.Equals(Name, "Midnight indigo SageStack playmat", StringComparison.OrdinalIgnoreCase);
@@ -14,7 +16,7 @@ public sealed record TableArt(string Id, string Name, string Image)
     public static TableArt Find(TableArt[] designs, string id) =>
         Array.Find(designs, mat => mat.Id == id) ??
         Array.Find(designs, mat => string.Equals(mat.Name.Replace(' ', '-'), id, StringComparison.OrdinalIgnoreCase));
-    public static string StorageKey(string account, bool cardBack = false) => $"SageStack.{(cardBack ? "CardBack" : "Playmat")}/{Uri.EscapeDataString(account)}";
+    public static string StorageKey(string account, TableArtKind kind = TableArtKind.Playmat) => $"SageStack.{kind}/{Uri.EscapeDataString(account)}";
 }
 
 internal record ContentImage(string Id, string Name, int Type);

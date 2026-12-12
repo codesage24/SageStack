@@ -1,0 +1,36 @@
+@page "/avatars"
+@using SageStack.Components
+@inject SageNetSession Session
+
+<PageTitle>Avatars | SageStack</PageTitle>
+<section class="workspace">
+    <h1>Avatars</h1>
+    <AccountWorkspace Purpose="view your avatar">
+        <h2>Your avatar</h2>
+        <figure>
+            @if (avatar is null || avatarAccount != Session.AccountId)
+            {
+                <img class="avatar" src="images/default-avatar.png" alt="Default silhouette avatar" />
+            }
+            else
+            {
+                <img class="avatar" src="@avatar.Image" alt="@avatar.Name" />
+            }
+            <figcaption>@Session.AccountName</figcaption>
+        </figure>
+        <p class="subtitle">Choose a portrait. Your selection is saved in this browser.</p>
+        <TableArtPicker Kind="TableArtKind.Avatar" SelectionChanged="ShowAvatar" />
+    </AccountWorkspace>
+</section>
+
+@code {
+    private TableArt avatar;
+    private string avatarAccount;
+
+    private void ShowAvatar(TableArt selection)
+    {
+        avatarAccount = Session.AccountId;
+        avatar = selection;
+    }
+
+}

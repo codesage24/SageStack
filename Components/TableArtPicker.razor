@@ -2,16 +2,16 @@
 @inject SageNetSession Session
 @inject SageStackApi Api
 
-<fieldset @key="resetVersion" class="choices @(CardBack ? "portrait" : null)" disabled="@busy">
+<fieldset @key="resetVersion" class="choices @(Kind == TableArtKind.Avatar ? "avatars" : CardBack ? "portrait" : null)" disabled="@busy">
     <legend class="sr-only">Your @ItemName</legend>
     @foreach (var design in designs)
     {
         <label>
-            <img src="@design.Image" alt="" loading="lazy" width="480" height="@(CardBack ? 672 : 270)" />
+            <img src="@design.Image" alt="" loading="lazy" width="480" height="@(Kind == TableArtKind.Avatar ? 480 : CardBack ? 672 : 270)" />
             <span class="caption">
                 <input type="radio" name="table-art" checked="@(design == selected)" @onchange="() => Choose(design)" />
                 @design.Name
-                @if (CardBack ? design.IsDefaultCardBack : design.IsDefaultPlaymat) { <small>(default)</small> }
+                @if (CardBack ? design.IsDefaultCardBack : Kind == TableArtKind.Playmat && design.IsDefaultPlaymat) { <small>(default)</small> }
             </span>
         </label>
     }
@@ -25,15 +25,17 @@ else if (designs.Length == 0) { <p>No @(ItemName)s are available.</p> }
 }
 
 @code {
-    [Parameter] public bool CardBack { get; set; }
-    private string ItemName => CardBack ? "card back" : "playmat";
+    [Parameter] public TableArtKind Kind { get; set; }
+    [Parameter] public EventCallback<TableArt> SelectionChanged { get; set; }
+    private bool CardBack => Kind == TableArtKind.CardBack;
+    private string ItemName => Kind == TableArtKind.Avatar ? "avatar" : CardBack ? "card back" : "playmat";
     private TableArt selected;
     private TableArt[] designs = [];
     private bool loading, loadFailed;
     private bool busy = true;
     private int resetVersion;
     private string error;
-    private string Key => TableArt.StorageKey(Session.AccountId ?? Session.Account, CardBack);
+    private string Key => TableArt.StorageKey(Session.AccountId ?? Session.Account, Kind);
 
     protected override Task OnInitializedAsync() => Load();
 
@@ -44,9 +46,20 @@ else if (designs.Length == 0) { <p>No @(ItemName)s are available.</p> }
         error = null;
         try
         {
-            designs = await (CardBack ? Api.CardBacks() : Api.Playmats());
+            designs = await (Kind switch
+            {
+                TableArtKind.Avatar => Api.Avatars(),
+                TableArtKind.CardBack => Api.CardBacks(),
+                _ => Api.Playmats()
+            });
             var id = await JS.InvokeAsync<string>("localStorage.getItem", Key);
-            selected = CardBack ? TableArt.SelectedCardBack(designs, id) : TableArt.SelectedPlaymat(designs, id);
+            selected = Kind switch
+            {
+                TableArtKind.Avatar => TableArt.Find(designs, id),
+                TableArtKind.CardBack => TableArt.SelectedCardBack(designs, id),
+                _ => TableArt.SelectedPlaymat(designs, id)
+            };
+            await SelectionChanged.InvokeAsync(selected);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException) { loadFailed = true; }
         catch (JSException) { error = $"Could not load your saved {ItemName}."; }
@@ -61,6 +74,7 @@ else if (designs.Length == 0) { <p>No @(ItemName)s are available.</p> }
         {
             await JS.InvokeVoidAsync("localStorage.setItem", Key, design.Id);
             selected = design;
+            await SelectionChanged.InvokeAsync(selected);
             error = null;
         }
         catch (JSException)

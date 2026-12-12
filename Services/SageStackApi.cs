@@ -52,6 +52,8 @@ public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNet
 
     public Task<TableArt[]> CardBacks() => LoadTableArt("1EOnPzp6qudGKmZOKK01CjHrUyPZsQ3xB");
 
+    public Task<TableArt[]> Avatars() => LoadTableArt("1K3afd1PFhOrBBa5_Zd9214TmKwXYnXGq");
+
     private async Task<TableArt[]> LoadTableArt(string folderId)
     {
         var server = ServerAddress();
