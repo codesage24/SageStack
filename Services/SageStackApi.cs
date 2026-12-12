@@ -25,6 +25,7 @@ public record SeatChange(int Seats, int Number, string Occupant);
 [JsonSerializable(typeof(MtgCard[]))]
 [JsonSerializable(typeof(CardSearch))]
 [JsonSerializable(typeof(CardResults))]
+[JsonSerializable(typeof(PlaymatFolder))]
 internal partial class TableJson : JsonSerializerContext { }
 
 public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNetSession session)
@@ -46,6 +47,17 @@ public sealed class SageStackApi(HttpClient http, IConfiguration config, SageNet
             .WithUrl(new Uri(ServerAddress(), $"hubs/sagestack?gameId={id:D}"), options => options.AccessTokenProvider = () => Task.FromResult(session.AccessToken))
             .WithAutomaticReconnect()
             .Build();
+
+    public async Task<Playmat[]> Playmats()
+    {
+        var server = ServerAddress();
+        var folder = await http.GetFromJsonAsync(new Uri(server, "api/content/folders/1NqufnWR2PxQxAEaZ7OdHy-Azm2MMqPvn"), TableJson.Default.PlaymatFolder)
+            ?? throw new JsonException("Missing playmat folder.");
+        return folder.Images().DistinctBy(file => file.Id)
+            .Select(file => new Playmat(file.Id, Path.GetFileNameWithoutExtension(file.Name),
+                new Uri(server, $"api/content/images/{Uri.EscapeDataString(file.Id)}").AbsoluteUri))
+            .ToArray();
+    }
 
     public async Task<string> DeckImage(string cards, CancellationToken cancellationToken)
     {

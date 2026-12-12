@@ -1,0 +1,47 @@
+@inject IJSRuntime JS
+@inject SageStackApi Api
+
+<section class="game-table" aria-label="Player zones" style="--zone-count: @Players.Length">
+    @foreach (var row in Players.Chunk(Players.Length <= 2 ? 1 : 2))
+    {
+        <div class="table-row" style="--players: @row.Length">
+            @foreach (var player in row)
+            {
+                var ownZone = player.Id == AccountId;
+                <section @key="player.Id" class="zone @(ownZone ? "own-zone" : null)" style="@(ownZone ? background : null)" aria-label="@($"{player.Name}'s zone")">
+                    <h3>@player.Name@if (ownZone) { <small> (you)</small> }</h3>
+                    <span>@player.DeckName</span>
+                </section>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public SeatedPlayer[] Players { get; set; } = [];
+    [Parameter] public string AccountId { get; set; }
+    private string loadedAccount;
+    private string background;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (AccountId == loadedAccount) { return; }
+        var account = loadedAccount = AccountId;
+        background = null;
+        if (account is null) { return; }
+        try
+        {
+            var id = await JS.InvokeAsync<string>("localStorage.getItem", Playmat.StorageKey(account));
+            if (string.IsNullOrEmpty(id)) { return; }
+            var mat = Playmat.Find(await Api.Playmats(), id);
+            if (account == AccountId && mat is not null)
+            {
+                background = $"background: linear-gradient(to bottom, #131321db, transparent 5rem), url('{mat.Image}') center / cover; color: white;";
+            }
+        }
+        catch (Exception ex) when (ex is JSException or HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            // A missing playmat should not interrupt the game.
+        }
+    }
+}

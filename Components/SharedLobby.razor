@@ -19,8 +19,15 @@
             <LobbySettingsEditor Room="room" Busy="busy" OnSave="SaveSettings" />
             <LobbyInvite GameId="Id" />
         }
-        <SeatGrid Seats="room.Seats" Players="room.Players" Editable="@(room.Host && !room.Started)"
-                  Busy="busy" OnChange="ChangeSeat" />
+        @if (room.Started)
+        {
+            <GameTable Players="room.Players" AccountId="@Session.AccountId" />
+        }
+        else
+        {
+            <SeatGrid Seats="room.Seats" Players="room.Players" Editable="room.Host"
+                      Busy="busy" OnChange="ChangeSeat" />
+        }
         @if (departureNotice is not null) { <p role="status">@departureNotice</p> }
         @if (!room.Started && Self is { } self)
         {
@@ -55,6 +62,7 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
 
 @code {
     [Parameter] public Guid Id { get; set; }
+    [Parameter] public EventCallback OnStarted { get; set; }
     private GameRoom room;
     private PlayerDeck[] decks = [];
     private string deckError;
@@ -210,7 +218,12 @@ else if (error is null) { <p role="status">Loading lobby…</p> }
                     departureNotice = $"{string.Join(", ", departed.Select(p => p.Name))} left the lobby.";
                 }
             }
+            var showTable = current.Started && room?.Started != true;
             room = current;
+            if (showTable)
+            {
+                await OnStarted.InvokeAsync();
+            }
             if (action is not null || connectionError)
             {
                 error = null;
