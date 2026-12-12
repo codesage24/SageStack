@@ -4,20 +4,14 @@
 
 <fieldset @key="resetVersion" class="choices @(CardBack ? "portrait" : null)" disabled="@busy">
     <legend class="sr-only">Your @ItemName</legend>
-    @foreach (var design in designs.Prepend((TableArt)null))
+    @foreach (var design in designs)
     {
         <label>
-            @if (design is not null)
-            {
-                <img src="@design.Image" alt="" loading="lazy" width="480" height="@(CardBack ? 672 : 270)" />
-            }
-            else
-            {
-                <span class="plain"></span>
-            }
+            <img src="@design.Image" alt="" loading="lazy" width="480" height="@(CardBack ? 672 : 270)" />
             <span class="caption">
                 <input type="radio" name="table-art" checked="@(design == selected)" @onchange="() => Choose(design)" />
-                @(design?.Name ?? (CardBack ? "Default card back" : "No playmat"))
+                @design.Name
+                @if (CardBack ? design.IsDefaultCardBack : design.IsDefaultPlaymat) { <small>(default)</small> }
             </span>
         </label>
     }
@@ -51,7 +45,8 @@ else if (designs.Length == 0) { <p>No @(ItemName)s are available.</p> }
         try
         {
             designs = await (CardBack ? Api.CardBacks() : Api.Playmats());
-            selected = TableArt.Find(designs, await JS.InvokeAsync<string>("localStorage.getItem", Key));
+            var id = await JS.InvokeAsync<string>("localStorage.getItem", Key);
+            selected = CardBack ? TableArt.SelectedCardBack(designs, id) : TableArt.SelectedPlaymat(designs, id);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException) { loadFailed = true; }
         catch (JSException) { error = $"Could not load your saved {ItemName}."; }
@@ -64,7 +59,7 @@ else if (designs.Length == 0) { <p>No @(ItemName)s are available.</p> }
         busy = true;
         try
         {
-            await JS.InvokeVoidAsync("localStorage.setItem", Key, design?.Id ?? "");
+            await JS.InvokeVoidAsync("localStorage.setItem", Key, design.Id);
             selected = design;
             error = null;
         }

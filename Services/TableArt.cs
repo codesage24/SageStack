@@ -2,6 +2,15 @@ namespace SageStack.Services;
 
 public sealed record TableArt(string Id, string Name, string Image)
 {
+    public bool IsDefaultPlaymat => string.Equals(Name, "Midnight indigo SageStack playmat", StringComparison.OrdinalIgnoreCase);
+    public bool IsDefaultCardBack => Id == "1JDxv3JXM_enBWAT3XUSCgAKtCHQsJVjY";
+
+    public static TableArt SelectedCardBack(TableArt[] designs, string id) =>
+        Find(designs, id) ?? Array.Find(designs, design => design.IsDefaultCardBack);
+
+    public static TableArt SelectedPlaymat(TableArt[] designs, string id) =>
+        Find(designs, id) ?? Array.Find(designs, design => design.IsDefaultPlaymat);
+
     public static TableArt Find(TableArt[] designs, string id) =>
         Array.Find(designs, mat => mat.Id == id) ??
         Array.Find(designs, mat => string.Equals(mat.Name.Replace(' ', '-'), id, StringComparison.OrdinalIgnoreCase));
